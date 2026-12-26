@@ -1,0 +1,6 @@
+{
+  "name": "AI PARK — Ta'lim Boshqaruv Tizimi",
+  "description": "Zamonaviy bilimlar, kuchli ustozlar va cheksiz imkoniyatlar. Admin, Ustoz va O'quvchilar uchun yagona raqamli ta'lim boshqaruv platformasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
