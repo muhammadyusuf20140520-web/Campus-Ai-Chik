@@ -27,6 +27,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../context/AppContext.tsx';
+import { useI18n } from '../i18n/index.tsx';
 import { apiRequest } from '../lib/api.ts';
 import {
   UZ_MONTHS,
@@ -58,6 +59,7 @@ import {
 export function AdminDashboard() {
   const { snapshot, token, refreshDashboard, refreshPublicOverview, showToast, unreadCount } =
     useApp();
+  const { t } = useI18n();
   const [section, setSection] = useState('overview');
 
   const teachers = snapshot?.teachers || [];
@@ -70,17 +72,17 @@ export function AdminDashboard() {
   const attendance = snapshot?.attendance || [];
 
   const navItems: SidebarNavItem[] = [
-    { key: 'overview', label: "Umumiy ko'rinish", icon: LayoutDashboard },
-    { key: 'teachers', label: 'Ustozlar', icon: UserCheck, badge: teachers.length },
-    { key: 'students', label: "O'quvchilar", icon: GraduationCap, badge: students.length },
-    { key: 'parents', label: 'Ota-onalar', icon: Phone },
-    { key: 'courses', label: 'Kurslar', icon: BookOpen, badge: courses.length },
-    { key: 'groups', label: 'Guruhlar', icon: Layers, badge: groups.length },
-    { key: 'schedules', label: 'Dars jadvali', icon: Calendar },
-    { key: 'attendance', label: 'Davomat', icon: Users },
-    { key: 'payments', label: "To'lovlar", icon: CreditCard },
-    { key: 'notifications', label: 'Bildirishnomalar', icon: Bell, badge: unreadCount },
-    { key: 'logs', label: 'Faoliyat jurnali', icon: Activity },
+    { key: 'overview', label: t('dash.overview'), icon: LayoutDashboard },
+    { key: 'teachers', label: t('dash.teachers'), icon: UserCheck, badge: teachers.length },
+    { key: 'students', label: t('dash.students'), icon: GraduationCap, badge: students.length },
+    { key: 'parents', label: t('dash.parents'), icon: Phone },
+    { key: 'courses', label: t('dash.courses'), icon: BookOpen, badge: courses.length },
+    { key: 'groups', label: t('dash.groups'), icon: Layers, badge: groups.length },
+    { key: 'schedules', label: t('dash.schedules'), icon: Calendar },
+    { key: 'attendance', label: t('dash.attendance'), icon: Users },
+    { key: 'payments', label: t('dash.payments'), icon: CreditCard },
+    { key: 'notifications', label: t('dash.notifications'), icon: Bell, badge: unreadCount },
+    { key: 'logs', label: t('dash.logs'), icon: Activity },
   ];
 
   // Teacher modal state
@@ -154,10 +156,10 @@ export function AdminDashboard() {
       : 0;
 
   const overviewChart = [
-    { name: 'Ustozlar', soni: teachers.length },
-    { name: "O'quvchilar", soni: students.length },
-    { name: 'Kurslar', soni: courses.length },
-    { name: 'Guruhlar', soni: groups.length },
+    { name: t('dash.teachers'), soni: teachers.length },
+    { name: t('dash.students'), soni: students.length },
+    { name: t('dash.courses'), soni: courses.length },
+    { name: t('dash.groups'), soni: groups.length },
   ];
 
   // Handlers: Teacher
@@ -321,7 +323,7 @@ export function AdminDashboard() {
 
   return (
     <DashboardShell
-      roleTitle="Administrator paneli"
+      roleTitle={t('role.admin')}
       items={navItems}
       activeKey={section}
       onSelect={setSection}
@@ -329,17 +331,17 @@ export function AdminDashboard() {
       {section === 'overview' && (
         <div className="space-y-8">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <MetricBlock label="Ustozlar" value={teachers.length} hint="Faol va to'xtatilgan" />
-            <MetricBlock label="O'quvchilar" value={students.length} hint="Barcha ro'yxatdagilar" />
+            <MetricBlock label={t('dash.teachers')} value={teachers.length} hint={`${t('status.active')} / ${t('status.suspended')}`} />
+            <MetricBlock label={t('dash.students')} value={students.length} />
             <MetricBlock
-              label="Yig'ilgan to'lov"
+              label={t('dash.payments')}
               value={formatMoney(totalCollected)}
-              hint={`${payments.length} ta yozuv`}
+              hint={`${payments.length}`}
             />
             <MetricBlock
-              label="O'rtacha davomat"
+              label={t('dash.attendance')}
               value={totalAttendance > 0 ? `${avgAttendance}%` : '—'}
-              hint={`${totalAttendance} ta belgilash`}
+              hint={`${totalAttendance}`}
             />
           </div>
 
@@ -356,13 +358,13 @@ export function AdminDashboard() {
                     <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={12} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0B1224',
+                        backgroundColor: '#071210',
                         border: '1px solid rgba(148,163,184,0.2)',
                         borderRadius: '12px',
                         color: '#F8FAFC',
                       }}
                     />
-                    <Bar dataKey="soni" fill="#6366F1" radius={[8, 8, 0, 0]} />
+                    <Bar dataKey="soni" fill="#14B8A6" radius={[8, 8, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -376,7 +378,7 @@ export function AdminDashboard() {
                   onClick={() => setSection('teachers')}
                   className={`${secondaryBtnCls} w-full justify-start`}
                 >
-                  <UserCheck className="w-4 h-4 text-blue-400" />
+                  <UserCheck className="w-4 h-4 text-emerald-400" />
                   Ustoz qo'shish va ruxsatlarni sozlash
                 </button>
                 <button
@@ -384,7 +386,7 @@ export function AdminDashboard() {
                   onClick={() => setSection('courses')}
                   className={`${secondaryBtnCls} w-full justify-start`}
                 >
-                  <BookOpen className="w-4 h-4 text-violet-400" />
+                  <BookOpen className="w-4 h-4 text-amber-400" />
                   Kurs va oylik narx belgilash
                 </button>
                 <button
@@ -392,7 +394,7 @@ export function AdminDashboard() {
                   onClick={() => setSection('groups')}
                   className={`${secondaryBtnCls} w-full justify-start`}
                 >
-                  <Layers className="w-4 h-4 text-sky-400" />
+                  <Layers className="w-4 h-4 text-teal-400" />
                   Guruh yaratish va o'quvchi biriktirish
                 </button>
                 <button
@@ -413,7 +415,7 @@ export function AdminDashboard() {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-white">Ustozlar boshqaruvi</h2>
+              <h2 className="font-display text-2xl font-semibold text-white">{t('dash.teachers')}</h2>
               <p className="text-sm text-slate-400">
                 Ustoz login va parollarini faqat administrator yaratadi va o'zgartiradi.
               </p>
@@ -438,103 +440,103 @@ export function AdminDashboard() {
               className={primaryBtnCls}
             >
               <Plus className="w-4 h-4" />
-              Ustoz qo'shish
+              {t('btn.add')}
             </button>
           </div>
 
           {teachers.length === 0 ? (
             <EmptyState
-              title="Ustozlar ro'yxati bo'sh"
+              title={t('common.noData')}
               description="Birinchi ustoz hisobini yarating va unga login, parol hamda kerakli ruxsatlarni bering."
             />
           ) : (
             <div className="glass-panel rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
+                <table className="w-full text-sm text-start">
                   <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
                     <tr>
-                      <th className="px-5 py-3.5 font-medium">Ustoz</th>
-                      <th className="px-5 py-3.5 font-medium">Login</th>
+                      <th className="px-5 py-3.5 font-medium">{t('role.teacher')}</th>
+                      <th className="px-5 py-3.5 font-medium">{t('auth.username')}</th>
                       <th className="px-5 py-3.5 font-medium">Yo'nalish</th>
                       <th className="px-5 py-3.5 font-medium">Ruxsatlar</th>
                       <th className="px-5 py-3.5 font-medium">Holat</th>
-                      <th className="px-5 py-3.5 font-medium text-right">Amallar</th>
+                      <th className="px-5 py-3.5 font-medium text-end">Amallar</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {teachers.map((t) => {
+                    {teachers.map((tr) => {
                       const permsList = [
-                        t.permissions.canManageSchedules ? 'Jadval' : null,
-                        t.permissions.canManageCourses ? 'Kurslar' : null,
-                        t.permissions.canViewParents ? 'Ota-onalar' : null,
-                        t.permissions.canManagePayments ? "To'lov" : null,
+                        tr.permissions.canManageSchedules ? t('dash.schedules') : null,
+                        tr.permissions.canManageCourses ? t('dash.courses') : null,
+                        tr.permissions.canViewParents ? t('dash.parents') : null,
+                        tr.permissions.canManagePayments ? t('dash.payments') : null,
                       ]
                         .filter(Boolean)
                         .join(' · ');
                       return (
-                        <tr key={t.id} className="hover:bg-white/[0.02]">
+                        <tr key={tr.id} className="hover:bg-white/[0.02]">
                           <td className="px-5 py-4">
-                            <div className="font-semibold text-white">{t.fullName}</div>
-                            <div className="text-xs text-slate-400 font-mono">{t.phone || '—'}</div>
+                            <div className="font-semibold text-white">{tr.fullName}</div>
+                            <div className="text-xs text-slate-400 font-mono">{tr.phone || '—'}</div>
                           </td>
-                          <td className="px-5 py-4 font-mono text-blue-300">@{t.username}</td>
-                          <td className="px-5 py-4 text-slate-300">{t.specialty}</td>
+                          <td className="px-5 py-4 font-mono text-emerald-300">@{tr.username}</td>
+                          <td className="px-5 py-4 text-slate-300">{tr.specialty}</td>
                           <td className="px-5 py-4 text-xs text-slate-300">
                             {permsList || 'Faqat darslar'}
                           </td>
                           <td className="px-5 py-4">
                             <span
                               className={`text-xs font-medium ${
-                                t.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
+                                tr.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
                               }`}
                             >
-                              {t.status === 'active' ? 'Faol' : "To'xtatilgan"}
+                              {tr.status === 'active' ? t('status.active') : t('status.suspended')}
                             </span>
                           </td>
-                          <td className="px-5 py-4 text-right whitespace-nowrap space-x-3 text-xs">
+                          <td className="px-5 py-4 text-end whitespace-nowrap space-x-3 text-xs">
                             <button
                               type="button"
                               onClick={() => {
-                                setEditingTeacher(t);
-                                setTFullName(t.fullName);
-                                setTUsername(t.username);
-                                setTPhone(t.phone || '+998 ');
-                                setTSpecialty(t.specialty);
-                                setTPerms(t.permissions);
+                                setEditingTeacher(tr);
+                                setTFullName(tr.fullName);
+                                setTUsername(tr.username);
+                                setTPhone(tr.phone || '+998 ');
+                                setTSpecialty(tr.specialty);
+                                setTPerms(tr.permissions);
                                 setTeacherModal(true);
                               }}
-                              className="text-blue-400 hover:text-blue-300 cursor-pointer"
+                              className="text-emerald-400 hover:text-emerald-300 cursor-pointer"
                             >
-                              Ruxsatlar
+                              {t('btn.edit')}
                             </button>
                             <button
                               type="button"
                               onClick={() => {
-                                setResetTarget({ type: 'teacher', id: t.id, name: t.fullName });
+                                setResetTarget({ type: 'teacher', id: tr.id, name: tr.fullName });
                                 setNewPassword('');
                               }}
-                              className="text-violet-400 hover:text-violet-300 cursor-pointer"
+                              className="text-amber-400 hover:text-amber-300 cursor-pointer"
                             >
-                              Parolni tiklash
+                              {t('auth.password')}
                             </button>
                             <button
                               type="button"
-                              onClick={() => toggleTeacherStatus(t)}
+                              onClick={() => toggleTeacherStatus(tr)}
                               className="text-amber-400 hover:text-amber-300 cursor-pointer"
                             >
-                              {t.status === 'active' ? "To'xtatish" : 'Faollashtirish'}
+                              {tr.status === 'active' ? t('status.suspended') : t('status.active')}
                             </button>
                             <button
                               type="button"
                               onClick={async () => {
-                                await apiRequest(`/api/teachers/${t.id}`, { method: 'DELETE', token });
+                                await apiRequest(`/api/teachers/${tr.id}`, { method: 'DELETE', token });
                                 showToast("Ustoz o'chirildi.", 'info');
                                 await refreshDashboard();
                                 await refreshPublicOverview();
                               }}
                               className="text-rose-400 hover:text-rose-300 cursor-pointer"
                             >
-                              O'chirish
+                              {t('btn.delete')}
                             </button>
                           </td>
                         </tr>
@@ -551,16 +553,16 @@ export function AdminDashboard() {
       {section === 'students' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h2 className="font-display text-2xl font-semibold text-white">O'quvchilar</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.students')}</h2>
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
-                  placeholder="Ism, ID yoki telefon..."
-                  className={`${inputCls} pl-9 w-60`}
+                  placeholder={t('common.search')}
+                  className={`${inputCls} ps-9 w-60`}
                 />
               </div>
               <button
@@ -569,34 +571,34 @@ export function AdminDashboard() {
                 className={primaryBtnCls}
               >
                 <Plus className="w-4 h-4" />
-                O'quvchi qo'shish
+                {t('btn.add')}
               </button>
             </div>
           </div>
 
           {filteredStudents.length === 0 ? (
             <EmptyState
-              title="O'quvchilar topilmadi"
+              title={t('common.noData')}
               description="O'quvchilar sayt orqali ro'yxatdan o'tishi yoki administrator tomonidan qo'shilishi mumkin."
             />
           ) : (
             <div className="glass-panel rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
+                <table className="w-full text-sm text-start">
                   <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
                     <tr>
                       <th className="px-5 py-3.5 font-medium">ID</th>
-                      <th className="px-5 py-3.5 font-medium">O'quvchi</th>
-                      <th className="px-5 py-3.5 font-medium">Telefon</th>
+                      <th className="px-5 py-3.5 font-medium">{t('role.student')}</th>
+                      <th className="px-5 py-3.5 font-medium">{t('auth.phone')}</th>
                       <th className="px-5 py-3.5 font-medium">Tug'ilgan sana</th>
                       <th className="px-5 py-3.5 font-medium">Holat</th>
-                      <th className="px-5 py-3.5 font-medium text-right">Amallar</th>
+                      <th className="px-5 py-3.5 font-medium text-end">Amallar</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
                     {filteredStudents.map((s) => (
                       <tr key={s.id} className="hover:bg-white/[0.02]">
-                        <td className="px-5 py-3.5 font-mono text-blue-300 tabular-nums">
+                        <td className="px-5 py-3.5 font-mono text-emerald-300 tabular-nums">
                           {s.studentCode}
                         </td>
                         <td className="px-5 py-3.5 font-semibold text-white">{s.fullName}</td>
@@ -610,19 +612,19 @@ export function AdminDashboard() {
                               s.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
                             }`}
                           >
-                            {s.status === 'active' ? 'Faol' : "To'xtatilgan"}
+                            {s.status === 'active' ? t('status.active') : t('status.suspended')}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-3 text-xs">
+                        <td className="px-5 py-3.5 text-end whitespace-nowrap space-x-3 text-xs">
                           <button
                             type="button"
                             onClick={() => {
                               setResetTarget({ type: 'student', id: s.id, name: s.fullName });
                               setNewPassword('');
                             }}
-                            className="text-violet-400 hover:text-violet-300 cursor-pointer"
+                            className="text-amber-400 hover:text-amber-300 cursor-pointer"
                           >
-                            Parol
+                            {t('auth.password')}
                           </button>
                           <button
                             type="button"
@@ -636,7 +638,7 @@ export function AdminDashboard() {
                             }}
                             className="text-amber-400 hover:text-amber-300 cursor-pointer"
                           >
-                            {s.status === 'active' ? "To'xtatish" : 'Tiklash'}
+                            {s.status === 'active' ? t('status.suspended') : t('status.active')}
                           </button>
                           <button
                             type="button"
@@ -648,7 +650,7 @@ export function AdminDashboard() {
                             }}
                             className="text-rose-400 hover:text-rose-300 cursor-pointer"
                           >
-                            O'chirish
+                            {t('btn.delete')}
                           </button>
                         </td>
                       </tr>
@@ -666,7 +668,7 @@ export function AdminDashboard() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="font-display text-2xl font-semibold text-white">
-                Ota-onalar ma'lumotlari
+                {t('dash.parents')}
               </h2>
               <p className="text-sm text-slate-400">
                 Faqat ruxsat berilgan ustozlar bu telefon raqamlarini ko'rishi mumkin.
@@ -686,14 +688,14 @@ export function AdminDashboard() {
                 className={primaryBtnCls}
               >
                 <Plus className="w-4 h-4" />
-                Kontakt qo'shish
+                {t('btn.add')}
               </button>
             )}
           </div>
 
           {parents.length === 0 ? (
             <EmptyState
-              title="Ota-onalar kontaktlari qo'shilmagan"
+              title={t('common.noData')}
               description="O'quvchi uchun ota-ona telefon raqamini kiriting."
             />
           ) : (
@@ -721,7 +723,7 @@ export function AdminDashboard() {
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <div className="font-mono text-sm text-blue-300">{p.phone}</div>
+                    <div className="font-mono text-sm text-emerald-300">{p.phone}</div>
                     {p.notes && <div className="text-xs text-slate-400">{p.notes}</div>}
                     {p.lastContactedAt && (
                       <div className="text-xs text-emerald-400 font-mono">
@@ -742,7 +744,7 @@ export function AdminDashboard() {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-white">Guruhlar</h2>
+              <h2 className="font-display text-2xl font-semibold text-white">{t('dash.groups')}</h2>
               <p className="text-sm text-slate-400">
                 Kurs, ustoz va o'quvchilarni yagona guruhga biriktirish.
               </p>
@@ -762,14 +764,14 @@ export function AdminDashboard() {
                 className={primaryBtnCls}
               >
                 <Plus className="w-4 h-4" />
-                Guruh yaratish
+                {t('btn.add')}
               </button>
             )}
           </div>
 
           {groups.length === 0 ? (
             <EmptyState
-              title="Guruhlar hali yaratilmagan"
+              title={t('common.noData')}
               description="Guruh yaratish uchun avval kamida bitta kurs va bitta ustoz bo'lishi kerak."
             />
           ) : (
@@ -784,7 +786,7 @@ export function AdminDashboard() {
                         <h3 className="font-display text-xl font-semibold text-white">{g.name}</h3>
                         <div className="text-xs text-slate-400">{crs?.name || '—'}</div>
                       </div>
-                      <span className="font-mono text-xs text-blue-300 tabular-nums">
+                      <span className="font-mono text-xs text-emerald-300 tabular-nums">
                         {g.studentIds.length} o'quvchi
                       </span>
                     </div>
@@ -836,14 +838,14 @@ export function AdminDashboard() {
       {section === 'logs' && (
         <div className="space-y-6">
           <div>
-            <h2 className="font-display text-2xl font-semibold text-white">Faoliyat jurnali</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.logs')}</h2>
             <p className="text-sm text-slate-400">
               Tizimdagi muhim ma'muriy va foydalanuvchi amallarining xavfsiz qaydlari.
             </p>
           </div>
           {logs.length === 0 ? (
             <EmptyState
-              title="Faoliyat qaydlari yo'q"
+              title={t('common.noData')}
               description="Tizimdagi barcha muhim amallar avtomatik shu yerda yoziladi."
             />
           ) : (
@@ -941,7 +943,7 @@ export function AdminDashboard() {
                   type="checkbox"
                   checked={tPerms[key]}
                   onChange={(e) => setTPerms((p) => ({ ...p, [key]: e.target.checked }))}
-                  className="w-4 h-4 rounded accent-blue-600"
+                  className="w-4 h-4 rounded accent-emerald-500"
                 />
                 <span>{label}</span>
               </label>
@@ -950,10 +952,10 @@ export function AdminDashboard() {
 
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setTeacherModal(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" className={primaryBtnCls}>
-              Saqlash
+              {t('btn.save')}
             </button>
           </div>
         </form>
@@ -984,11 +986,11 @@ export function AdminDashboard() {
           </Field>
           <div className="flex justify-end gap-3">
             <button type="button" onClick={() => setResetTarget(null)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" className={primaryBtnCls}>
               <KeyRound className="w-4 h-4" />
-              Parolni saqlash
+              {t('btn.save')}
             </button>
           </div>
         </form>
@@ -1069,10 +1071,10 @@ export function AdminDashboard() {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setStudentModal(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" className={primaryBtnCls}>
-              Saqlash
+              {t('btn.save')}
             </button>
           </div>
         </form>
@@ -1137,10 +1139,10 @@ export function AdminDashboard() {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setParentModal(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" className={primaryBtnCls}>
-              Saqlash
+              {t('btn.save')}
             </button>
           </div>
         </form>
@@ -1199,7 +1201,7 @@ export function AdminDashboard() {
             />
           </Field>
           <Field label="Guruhga biriktiriladigan o'quvchilar">
-            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-800 bg-[#070D1D] p-3 space-y-2">
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-800 bg-[#050D0B] p-3 space-y-2">
               {students.length === 0 ? (
                 <div className="text-xs text-slate-500">Hozircha o'quvchilar yo'q.</div>
               ) : (
@@ -1216,7 +1218,7 @@ export function AdminDashboard() {
                           e.target.checked ? [...prev, s.id] : prev.filter((id) => id !== s.id),
                         )
                       }
-                      className="w-4 h-4 rounded accent-blue-600"
+                      className="w-4 h-4 rounded accent-emerald-500"
                     />
                     <span>
                       {s.fullName}{' '}
@@ -1229,10 +1231,10 @@ export function AdminDashboard() {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setGroupModal(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" className={primaryBtnCls}>
-              Saqlash
+              {t('btn.save')}
             </button>
           </div>
         </form>

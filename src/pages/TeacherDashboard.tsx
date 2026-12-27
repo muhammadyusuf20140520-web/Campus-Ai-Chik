@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
+import { useI18n } from '../i18n/index.tsx';
 import { apiRequest } from '../lib/api.ts';
 import { formatUzDate, formatUzDateTime } from '../lib/format.ts';
 import type { PublicStudent, StudentAlert } from '../shared/types.ts';
@@ -40,6 +41,7 @@ import {
 
 export function TeacherDashboard() {
   const { snapshot, user, token, refreshDashboard, showToast, unreadCount } = useApp();
+  const { t } = useI18n();
   const [section, setSection] = useState('overview');
   const [search, setSearch] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<PublicStudent | null>(null);
@@ -66,16 +68,16 @@ export function TeacherDashboard() {
   const notifications = snapshot?.notifications || [];
 
   const navItems: SidebarNavItem[] = [
-    { key: 'overview', label: "Umumiy ko'rinish", icon: LayoutDashboard },
-    { key: 'students', label: "Mening o'quvchilarim", icon: GraduationCap, badge: students.length },
-    { key: 'courses', label: 'Kurslar', icon: BookOpen },
-    { key: 'schedules', label: 'Dars jadvali', icon: Calendar },
-    { key: 'lessons', label: 'Darslar va vazifalar', icon: ClipboardCheck },
-    { key: 'attendance', label: 'Davomat', icon: Users },
-    { key: 'analysis', label: 'Dars tahlili', icon: LineChart },
-    { key: 'parents', label: 'Ota-onalar bilan aloqa', icon: Phone, badge: alerts.length },
-    { key: 'payments', label: "To'lovlar", icon: CreditCard },
-    { key: 'notifications', label: 'Bildirishnomalar', icon: Bell, badge: unreadCount },
+    { key: 'overview', label: t('dash.overview'), icon: LayoutDashboard },
+    { key: 'students', label: t('dash.myStudents'), icon: GraduationCap, badge: students.length },
+    { key: 'courses', label: t('dash.courses'), icon: BookOpen },
+    { key: 'schedules', label: t('dash.schedules'), icon: Calendar },
+    { key: 'lessons', label: t('dash.lessons'), icon: ClipboardCheck },
+    { key: 'attendance', label: t('dash.attendance'), icon: Users },
+    { key: 'analysis', label: t('dash.analysis'), icon: LineChart },
+    { key: 'parents', label: t('dash.parents'), icon: Phone, badge: alerts.length },
+    { key: 'payments', label: t('dash.payments'), icon: CreditCard },
+    { key: 'notifications', label: t('dash.notifications'), icon: Bell, badge: unreadCount },
   ];
 
   const filteredStudents = useMemo(() => {
@@ -127,7 +129,7 @@ export function TeacherDashboard() {
 
   return (
     <DashboardShell
-      roleTitle="Ustoz kabineti"
+      roleTitle={t('role.teacher')}
       items={navItems}
       activeKey={section}
       onSelect={setSection}
@@ -135,10 +137,10 @@ export function TeacherDashboard() {
       {section === 'overview' && (
         <div className="space-y-8">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <MetricBlock label="Mening guruhlarim" value={groups.length} />
-            <MetricBlock label="Mening o'quvchilarim" value={students.length} />
-            <MetricBlock label="Faol jadvallar" value={schedules.filter((s) => s.status === 'active').length} />
-            <MetricBlock label="Darslar soni" value={lessons.length} />
+            <MetricBlock label={t('dash.groups')} value={groups.length} />
+            <MetricBlock label={t('dash.myStudents')} value={students.length} />
+            <MetricBlock label={t('dash.schedules')} value={schedules.filter((s) => s.status === 'active').length} />
+            <MetricBlock label={t('dash.lessons')} value={lessons.length} />
           </div>
 
           {alerts.length > 0 && (
@@ -228,22 +230,22 @@ export function TeacherDashboard() {
       {section === 'students' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h2 className="font-display text-2xl font-semibold text-white">Mening o'quvchilarim</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.myStudents')}</h2>
             <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Ism yoki ID bo'yicha qidirish..."
-                className={`${inputCls} pl-9`}
+                placeholder={t('common.search')}
+                className={`${inputCls} ps-9`}
               />
             </div>
           </div>
 
           {filteredStudents.length === 0 ? (
             <EmptyState
-              title="Biriktirilgan o'quvchilar topilmadi"
+              title={t('common.noData')}
               description="Administrator sizning guruhingizga o'quvchilarni biriktirishi bilan ular shu yerda ko'rinadi."
             />
           ) : (
@@ -255,9 +257,9 @@ export function TeacherDashboard() {
                     key={s.id}
                     type="button"
                     onClick={() => setSelectedStudent(s)}
-                    className="text-left glass-panel glass-panel-hover rounded-2xl p-5 cursor-pointer space-y-2"
+                    className="text-start glass-panel glass-panel-hover rounded-2xl p-5 cursor-pointer space-y-2"
                   >
-                    <div className="font-mono text-xs text-blue-300 tabular-nums">
+                    <div className="font-mono text-xs text-emerald-300 tabular-nums">
                       {s.studentCode}
                     </div>
                     <div className="font-display text-lg font-semibold text-white">
@@ -287,7 +289,7 @@ export function TeacherDashboard() {
         <div className="space-y-6">
           <div>
             <h2 className="font-display text-2xl font-semibold text-white">
-              Ota-onalar bilan aloqa
+              {t('dash.parents')}
             </h2>
             <p className="text-sm text-slate-400">
               Hurmatli va konstruktiv tarzda ota-onalar bilan bog'lanish va qaydlarni saqlash.
@@ -356,7 +358,7 @@ export function TeacherDashboard() {
                     </div>
                     <p className="text-sm text-slate-300">{log.message}</p>
                     {log.meta?.followUpNote && (
-                      <div className="text-xs text-blue-300">
+                      <div className="text-xs text-emerald-300">
                         Kuzatuv izohi: {log.meta.followUpNote}
                       </div>
                     )}
@@ -403,7 +405,7 @@ export function TeacherDashboard() {
                   return p ? (
                     <div className="mt-1 text-slate-200">
                       {p.fullName} ({p.relationship}) ·{' '}
-                      <span className="font-mono text-blue-300">{p.phone}</span>
+                      <span className="font-mono text-emerald-300">{p.phone}</span>
                     </div>
                   ) : (
                     <div className="mt-1 text-slate-500">Kiritilmagan</div>
@@ -424,9 +426,9 @@ export function TeacherDashboard() {
       >
         <form onSubmit={submitParentContact} className="space-y-4">
           {contactAlert?.parent && (
-            <div className="rounded-xl bg-[#070D1D] border border-slate-800 p-3 text-sm">
+            <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-3 text-sm">
               <span className="text-slate-400">Ruxsat etilgan telefon: </span>
-              <span className="font-mono text-blue-300">{contactAlert.parent.phone}</span>
+              <span className="font-mono text-emerald-300">{contactAlert.parent.phone}</span>
             </div>
           )}
           <Field label="Xabar matni (hurmatli va konstruktiv)" required>
@@ -452,11 +454,11 @@ export function TeacherDashboard() {
               onClick={() => setContactAlert(null)}
               className={secondaryBtnCls}
             >
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" disabled={savingContact} className={primaryBtnCls}>
               <Send className="w-4 h-4" />
-              {savingContact ? 'Saqlanmoqda...' : "Qaydni saqlash"}
+              {savingContact ? t('common.loading') : t('btn.save')}
             </button>
           </div>
         </form>

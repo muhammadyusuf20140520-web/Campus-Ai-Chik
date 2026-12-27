@@ -21,6 +21,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../../context/AppContext.tsx';
+import { useI18n } from '../../i18n/index.tsx';
 import { apiRequest } from '../../lib/api.ts';
 import {
   UZ_DAYS,
@@ -55,6 +56,7 @@ import {
 
 export function CoursesSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, refreshPublicOverview, showToast, user } = useApp();
+  const { t } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<CourseRecord | null>(null);
   const [name, setName] = useState('');
@@ -149,7 +151,7 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">Kurslar</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.courses')}</h2>
           <p className="text-sm text-slate-400">
             Kurs narxlari, oylik to'lovlar va o'quv dasturlari boshqaruvi.
           </p>
@@ -157,14 +159,14 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
         {canManage && (
           <button type="button" onClick={openCreate} className={primaryBtnCls}>
             <Plus className="w-4 h-4" />
-            Kurs qo'shish
+            {t('btn.add')}
           </button>
         )}
       </div>
 
       {courses.length === 0 ? (
         <EmptyState
-          title="Hozircha kurslar mavjud emas"
+          title={t('common.noData')}
           description={
             canManage
               ? "Birinchi kursni qo'shing — u darhol barcha sahifalarda va guruh yaratishda ko'rinadi."
@@ -174,7 +176,7 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
             canManage ? (
               <button type="button" onClick={openCreate} className={primaryBtnCls}>
                 <Plus className="w-4 h-4" />
-                Birinchi kursni yaratish
+                {t('btn.add')}
               </button>
             ) : undefined
           }
@@ -197,13 +199,13 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
                 )}
                 <div className="mt-4 pt-4 border-t border-slate-800/80 space-y-1 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Oylik to'lov</span>
+                    <span className="text-slate-400">{t('common.monthlyFee')}</span>
                     <span className="font-mono text-white tabular-nums">
                       {formatMoney(c.monthlyFee)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Umumiy narx</span>
+                    <span className="text-slate-400">{t('common.totalPrice')}</span>
                     <span className="font-mono text-slate-300 tabular-nums">
                       {formatMoney(c.priceTotal)}
                     </span>
@@ -217,7 +219,7 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
                       className={`${secondaryBtnCls} flex-1 py-2 text-xs`}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      Tahrirlash
+                      {t('btn.edit')}
                     </button>
                     {user?.role === 'admin' && (
                       <button
@@ -335,10 +337,10 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" disabled={saving} className={primaryBtnCls}>
-              {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+              {saving ? t('common.loading') : t('btn.save')}
             </button>
           </div>
         </form>
@@ -351,6 +353,7 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
 
 export function SchedulesSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, showToast } = useApp();
+  const { t } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ScheduleRecord | null>(null);
   const [groupId, setGroupId] = useState('');
@@ -445,7 +448,7 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">Dars jadvali</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.schedules')}</h2>
           <p className="text-sm text-slate-400">
             Jadvalga kiritilgan har qanday o'zgarish o'quvchilar kabinetida darhol ko'rinadi.
           </p>
@@ -453,14 +456,14 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
         {canManage && groups.length > 0 && (
           <button type="button" onClick={openCreate} className={primaryBtnCls}>
             <Plus className="w-4 h-4" />
-            Jadval qo'shish
+            {t('btn.add')}
           </button>
         )}
       </div>
 
       {schedules.length === 0 ? (
         <EmptyState
-          title="Dars jadvali hali tuzilmagan"
+          title={t('common.noData')}
           description={
             canManage && groups.length === 0
               ? "Jadval yaratish uchun avval guruh tuzilgan bo'lishi kerak."
@@ -470,16 +473,16 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
       ) : (
         <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table className="w-full text-sm text-start">
               <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
                 <tr>
-                  <th className="px-5 py-3.5 font-medium">Guruh va kurs</th>
+                  <th className="px-5 py-3.5 font-medium">{t('dash.groups')}</th>
                   <th className="px-5 py-3.5 font-medium">Kunlar</th>
                   <th className="px-5 py-3.5 font-medium">Vaqt</th>
                   <th className="px-5 py-3.5 font-medium">Xona / Format</th>
-                  <th className="px-5 py-3.5 font-medium">Ustoz</th>
+                  <th className="px-5 py-3.5 font-medium">{t('role.teacher')}</th>
                   <th className="px-5 py-3.5 font-medium">Holat</th>
-                  {canManage && <th className="px-5 py-3.5 font-medium text-right">Amallar</th>}
+                  {canManage && <th className="px-5 py-3.5 font-medium text-end">Amallar</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -515,17 +518,17 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                             sch.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {sch.status === 'active' ? 'Faol' : 'Bekor qilingan'}
+                          {sch.status === 'active' ? t('status.active') : t('status.cancelled')}
                         </span>
                       </td>
                       {canManage && (
-                        <td className="px-5 py-4 text-right whitespace-nowrap space-x-2">
+                        <td className="px-5 py-4 text-end whitespace-nowrap space-x-2">
                           <button
                             type="button"
                             onClick={() => openEdit(sch)}
-                            className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer"
+                            className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
                           >
-                            Tahrirlash
+                            {t('btn.edit')}
                           </button>
                           <button
                             type="button"
@@ -536,7 +539,7 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                                 : 'text-emerald-400 hover:text-emerald-300'
                             }`}
                           >
-                            {sch.status === 'active' ? 'Bekor qilish' : 'Tiklash'}
+                            {sch.status === 'active' ? t('status.cancelled') : t('status.active')}
                           </button>
                         </td>
                       )}
@@ -585,8 +588,8 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                     onClick={() => toggleDay(d)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-blue-600 text-white border-blue-500'
-                        : 'bg-[#070D1D] text-slate-400 border-slate-700 hover:text-white'
+                        ? 'bg-emerald-600 text-white border-emerald-400'
+                        : 'bg-[#050D0B] text-slate-400 border-slate-700 hover:text-white'
                     }`}
                   >
                     {d}
@@ -646,10 +649,10 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" disabled={saving} className={primaryBtnCls}>
-              {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+              {saving ? t('common.loading') : t('btn.save')}
             </button>
           </div>
         </form>
@@ -662,6 +665,7 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
 
 export function LessonsSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, showToast } = useApp();
+  const { t } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
   const [groupId, setGroupId] = useState('');
   const [title, setTitle] = useState('');
@@ -734,7 +738,7 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">Darslar va vazifalar</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.lessons')}</h2>
           <p className="text-sm text-slate-400">
             Mavzular, uyga vazifalar, xona yoki onlayn dars ma'lumotlari va e'lonlar.
           </p>
@@ -750,33 +754,33 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
             className={primaryBtnCls}
           >
             <Plus className="w-4 h-4" />
-            Dars qo'shish
+            {t('btn.add')}
           </button>
         )}
       </div>
 
       {lessons.length === 0 ? (
         <EmptyState
-          title="Darslar hali qo'shilmagan"
+          title={t('common.noData')}
           description="Yangi dars qo'shilganda mavzu, sana, uyga vazifa va ustoz e'loni shu yerda ko'rinadi."
         />
       ) : (
         <div className="space-y-4">
           {lessons.map((lesson) => {
             const grp = groups.find((g) => g.id === lesson.groupId);
-            const tch = teachers.find((t) => t.id === lesson.teacherId);
+            const tch = teachers.find((tr) => tr.id === lesson.teacherId);
             const statusText =
               lesson.status === 'completed'
-                ? 'Yakunlangan'
+                ? t('status.completed')
                 : lesson.status === 'cancelled'
-                  ? 'Bekor qilingan'
-                  : 'Rejalashtirilgan';
+                  ? t('status.cancelled')
+                  : t('status.upcoming');
             const statusColor =
               lesson.status === 'completed'
                 ? 'text-emerald-400'
                 : lesson.status === 'cancelled'
                   ? 'text-rose-400'
-                  : 'text-sky-400';
+                  : 'text-teal-400';
 
             return (
               <div key={lesson.id} className="glass-panel rounded-2xl p-6 space-y-3">
@@ -790,7 +794,7 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
                       {lesson.title}
                     </h3>
                     {lesson.topic && lesson.topic !== lesson.title && (
-                      <div className="text-sm text-blue-300 mt-0.5">Mavzu: {lesson.topic}</div>
+                      <div className="text-sm text-emerald-300 mt-0.5">Mavzu: {lesson.topic}</div>
                     )}
                   </div>
                   <span className={`text-xs font-medium ${statusColor}`}>{statusText}</span>
@@ -802,14 +806,14 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                   {lesson.homeworkText && (
-                    <div className="rounded-xl bg-[#070D1D] border border-slate-800 p-4">
-                      <div className="text-xs font-medium text-violet-300">Uyga vazifa</div>
+                    <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-4">
+                      <div className="text-xs font-medium text-amber-300">Uyga vazifa</div>
                       <p className="mt-1 text-sm text-slate-200">{lesson.homeworkText}</p>
                     </div>
                   )}
                   {lesson.announcement && (
-                    <div className="rounded-xl bg-[#070D1D] border border-slate-800 p-4">
-                      <div className="text-xs font-medium text-blue-300">Ustoz e'loni</div>
+                    <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-4">
+                      <div className="text-xs font-medium text-emerald-300">Ustoz e'loni</div>
                       <p className="mt-1 text-sm text-slate-200">{lesson.announcement}</p>
                     </div>
                   )}
@@ -965,10 +969,10 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" disabled={saving} className={primaryBtnCls}>
-              {saving ? 'Saqlanmoqda...' : 'Darsni saqlash'}
+              {saving ? t('common.loading') : t('btn.save')}
             </button>
           </div>
         </form>
@@ -981,6 +985,7 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
 
 export function AttendanceSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, showToast } = useApp();
+  const { t } = useI18n();
   const groups = snapshot?.groups || [];
   const students = snapshot?.students || [];
   const attendance = snapshot?.attendance || [];
@@ -1041,7 +1046,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-white">Davomat</h2>
+        <h2 className="font-display text-2xl font-semibold text-white">{t('dash.attendance')}</h2>
         <p className="text-sm text-slate-400">
           O'quvchilarning kelgan, kelmagan va kechikkan holatlarini belgilash hamda tarix.
         </p>
@@ -1090,7 +1095,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
               className={primaryBtnCls}
             >
               <Check className="w-4 h-4" />
-              {saving ? 'Saqlanmoqda...' : 'Davomatni saqlash'}
+              {saving ? t('common.loading') : t('btn.save')}
             </button>
           </div>
 
@@ -1127,10 +1132,10 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                               active
                                 ? activeTone
-                                : 'bg-[#070D1D] border-slate-700/70 text-slate-400 hover:text-white'
+                                : 'bg-[#050D0B] border-slate-700/70 text-slate-400 hover:text-white'
                             }`}
                           >
-                            {meta.label}
+                            {t(`status.${option}`)}
                           </button>
                         );
                       })}
@@ -1141,7 +1146,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                           setDraftNotes((p) => ({ ...p, [s.id]: e.target.value }))
                         }
                         placeholder="Izoh (ixtiyoriy)"
-                        className="rounded-lg bg-[#070D1D] border border-slate-700/70 px-3 py-1.5 text-xs text-white placeholder:text-slate-500 w-44"
+                        className="rounded-lg bg-[#050D0B] border border-slate-700/70 px-3 py-1.5 text-xs text-white placeholder:text-slate-500 w-44"
                       />
                     </div>
                   </div>
@@ -1163,12 +1168,12 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table className="w-full text-sm text-start">
               <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
                 <tr>
                   <th className="px-5 py-3 font-medium">Sana</th>
-                  <th className="px-5 py-3 font-medium">O'quvchi</th>
-                  <th className="px-5 py-3 font-medium">Guruh</th>
+                  <th className="px-5 py-3 font-medium">{t('role.student')}</th>
+                  <th className="px-5 py-3 font-medium">{t('dash.groups')}</th>
                   <th className="px-5 py-3 font-medium">Holat</th>
                   <th className="px-5 py-3 font-medium">Izoh</th>
                 </tr>
@@ -1185,7 +1190,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                       </td>
                       <td className="px-5 py-3 text-white font-medium">{stu?.fullName || '—'}</td>
                       <td className="px-5 py-3 text-slate-400">{grp?.name || '—'}</td>
-                      <td className={`px-5 py-3 font-medium ${meta.colorClass}`}>{meta.label}</td>
+                      <td className={`px-5 py-3 font-medium ${meta.colorClass}`}>{t(`status.${a.status}`)}</td>
                       <td className="px-5 py-3 text-slate-400">{a.note || '—'}</td>
                     </tr>
                   );
@@ -1203,6 +1208,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
 
 export function AnalysisSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, showToast } = useApp();
+  const { t } = useI18n();
   const groups = snapshot?.groups || [];
   const students = snapshot?.students || [];
   const analyses = snapshot?.lesson_analysis || [];
@@ -1313,7 +1319,7 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">Dars tahlili</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.analysis')}</h2>
           <p className="text-sm text-slate-400">
             Har bir o'quvchining o'zlashtirishi, uyga vazifalari, faolligi va test natijalari
             tahlili.
@@ -1322,14 +1328,14 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
         {canManage && groups.length > 0 && (
           <button type="button" onClick={openModal} className={primaryBtnCls}>
             <Plus className="w-4 h-4" />
-            Tahlil qo'shish
+            {t('btn.add')}
           </button>
         )}
       </div>
 
       {students.length === 0 ? (
         <EmptyState
-          title="O'quvchilar mavjud emas"
+          title={t('common.noData')}
           description="Guruhlarga o'quvchilar biriktirilgach, Dars tahlili bo'limida baholash va grafiklarni ko'rishingiz mumkin."
         />
       ) : (
@@ -1374,7 +1380,7 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                     <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={12} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0B1224',
+                        backgroundColor: '#071210',
                         border: '1px solid rgba(148,163,184,0.2)',
                         borderRadius: '12px',
                         color: '#F8FAFC',
@@ -1384,14 +1390,14 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                     <Line
                       type="monotone"
                       dataKey="O'zlashtirish"
-                      stroke="#3B82F6"
+                      stroke="#10B981"
                       strokeWidth={2.5}
                       dot={{ r: 3 }}
                     />
                     <Line
                       type="monotone"
                       dataKey="Uyga vazifa"
-                      stroke="#8B5CF6"
+                      stroke="#F59E0B"
                       strokeWidth={2.5}
                       dot={{ r: 3 }}
                     />
@@ -1427,19 +1433,19 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                     <div>
                       <div className="text-xs text-slate-400">O'zlashtirish</div>
-                      <div className="font-mono text-xl font-semibold text-blue-400 tabular-nums">
+                      <div className="font-mono text-xl font-semibold text-emerald-400 tabular-nums">
                         {item.learningProgress}%
                       </div>
                     </div>
                     <div>
                       <div className="text-xs text-slate-400">Uyga vazifa</div>
-                      <div className="font-mono text-xl font-semibold text-violet-400 tabular-nums">
+                      <div className="font-mono text-xl font-semibold text-amber-400 tabular-nums">
                         {item.homeworkCompletion}%
                       </div>
                     </div>
                     <div>
                       <div className="text-xs text-slate-400">Dars faolligi</div>
-                      <div className="font-mono text-xl font-semibold text-sky-400 tabular-nums">
+                      <div className="font-mono text-xl font-semibold text-teal-400 tabular-nums">
                         {item.participation}%
                       </div>
                     </div>
@@ -1473,7 +1479,7 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                     )}
                     {item.recommendation && (
                       <div>
-                        <div className="text-xs font-medium text-blue-400">Shaxsiy tavsiya</div>
+                        <div className="text-xs font-medium text-emerald-400">Shaxsiy tavsiya</div>
                         <p className="mt-1 text-slate-300">{item.recommendation}</p>
                       </div>
                     )}
@@ -1618,10 +1624,10 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" disabled={saving} className={primaryBtnCls}>
-              {saving ? 'Saqlanmoqda...' : 'Tahlilni saqlash'}
+              {saving ? t('common.loading') : t('btn.save')}
             </button>
           </div>
         </form>
@@ -1634,6 +1640,7 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
 
 export function PaymentsSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, showToast } = useApp();
+  const { t } = useI18n();
   const payments = snapshot?.payments || [];
   const students = snapshot?.students || [];
   const courses = snapshot?.courses || [];
@@ -1720,7 +1727,7 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">To'lovlar boshqaruvi</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.payments')}</h2>
           <p className="text-sm text-slate-400">
             Oylik to'lov miqdori, muddati va to'lov holatlari (o'quvchilar o'zgartira olmaydi).
           </p>
@@ -1728,7 +1735,7 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
         {canManage && students.length > 0 && courses.length > 0 && (
           <button type="button" onClick={openCreate} className={primaryBtnCls}>
             <Plus className="w-4 h-4" />
-            To'lov qo'shish
+            {t('btn.add')}
           </button>
         )}
       </div>
@@ -1764,13 +1771,13 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
               <Tooltip
                 formatter={(val) => formatMoney(Number(val))}
                 contentStyle={{
-                  backgroundColor: '#0B1224',
+                  backgroundColor: '#071210',
                   border: '1px solid rgba(148,163,184,0.2)',
                   borderRadius: '12px',
                   color: '#F8FAFC',
                 }}
               />
-              <Bar dataKey="summa" fill="#3B82F6" radius={[8, 8, 0, 0]} />
+              <Bar dataKey="summa" fill="#10B981" radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -1784,17 +1791,17 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
       ) : (
         <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table className="w-full text-sm text-start">
               <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
                 <tr>
                   <th className="px-5 py-3.5 font-medium">Oy</th>
-                  <th className="px-5 py-3.5 font-medium">O'quvchi</th>
-                  <th className="px-5 py-3.5 font-medium">Kurs</th>
-                  <th className="px-5 py-3.5 font-medium text-right">Summa</th>
-                  <th className="px-5 py-3.5 font-medium text-right">To'langan</th>
+                  <th className="px-5 py-3.5 font-medium">{t('role.student')}</th>
+                  <th className="px-5 py-3.5 font-medium">{t('dash.courses')}</th>
+                  <th className="px-5 py-3.5 font-medium text-end">Summa</th>
+                  <th className="px-5 py-3.5 font-medium text-end">{t('status.paid')}</th>
                   <th className="px-5 py-3.5 font-medium">Muddat</th>
                   <th className="px-5 py-3.5 font-medium">Holat</th>
-                  {canManage && <th className="px-5 py-3.5 font-medium text-right">Amal</th>}
+                  {canManage && <th className="px-5 py-3.5 font-medium text-end">Amal</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1809,24 +1816,24 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
                       </td>
                       <td className="px-5 py-3.5 text-white">{stu?.fullName || '—'}</td>
                       <td className="px-5 py-3.5 text-slate-400">{crs?.name || '—'}</td>
-                      <td className="px-5 py-3.5 font-mono text-right text-slate-200 tabular-nums whitespace-nowrap">
+                      <td className="px-5 py-3.5 font-mono text-end text-slate-200 tabular-nums whitespace-nowrap">
                         {formatMoney(p.amountDue)}
                       </td>
-                      <td className="px-5 py-3.5 font-mono text-right text-emerald-400 tabular-nums whitespace-nowrap">
+                      <td className="px-5 py-3.5 font-mono text-end text-emerald-400 tabular-nums whitespace-nowrap">
                         {formatMoney(p.amountPaid)}
                       </td>
                       <td className="px-5 py-3.5 font-mono text-slate-400 tabular-nums whitespace-nowrap">
                         {formatUzDate(p.dueDate)}
                       </td>
-                      <td className={`px-5 py-3.5 font-medium ${meta.colorClass}`}>{meta.label}</td>
+                      <td className={`px-5 py-3.5 font-medium ${meta.colorClass}`}>{t(`status.${p.status}`)}</td>
                       {canManage && (
-                        <td className="px-5 py-3.5 text-right">
+                        <td className="px-5 py-3.5 text-end">
                           <button
                             type="button"
                             onClick={() => openEdit(p)}
-                            className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer"
+                            className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
                           >
-                            Yangilash
+                            {t('btn.edit')}
                           </button>
                         </td>
                       )}
@@ -1939,10 +1946,10 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
           </Field>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnCls}>
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" disabled={saving} className={primaryBtnCls}>
-              {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+              {saving ? t('common.loading') : t('btn.save')}
             </button>
           </div>
         </form>
@@ -1955,6 +1962,7 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
 
 export function NotificationsSection({ canSend }: { canSend: boolean }) {
   const { snapshot, user, token, refreshDashboard, showToast } = useApp();
+  const { t } = useI18n();
   const notifications = snapshot?.notifications || [];
   const groups = snapshot?.groups || [];
 
@@ -2019,7 +2027,7 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">Bildirishnomalar</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.notifications')}</h2>
           <p className="text-sm text-slate-400">
             Jadval o'zgarishlari, uyga vazifalar, to'lov eslatmalari va muhim e'lonlar.
           </p>
@@ -2028,7 +2036,7 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
           {notifications.length > 0 && (
             <button type="button" onClick={markAllRead} className={secondaryBtnCls}>
               <CheckCheck className="w-4 h-4" />
-              Barchasini o'qilgan
+              {t('common.markAllRead')}
             </button>
           )}
           {canSend && (
@@ -2041,7 +2049,7 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
               className={primaryBtnCls}
             >
               <Send className="w-4 h-4" />
-              Xabar yuborish
+              {t('common.sendMsg')}
             </button>
           )}
         </div>
@@ -2049,7 +2057,7 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
 
       {notifications.length === 0 ? (
         <EmptyState
-          title="Bildirishnomalar yo'q"
+          title={t('common.noData')}
           description="Yangi dars, uyga vazifa, to'lov yoki e'lon kelishi bilan shu yerda aks etadi."
         />
       ) : (
@@ -2063,13 +2071,13 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
                   if (!isRead) markRead(n.id);
                 }}
                 className={`glass-panel rounded-2xl p-5 transition-colors cursor-pointer ${
-                  !isRead ? 'border-blue-500/40 bg-blue-950/20' : ''
+                  !isRead ? 'border-emerald-400/40 bg-emerald-950/25' : ''
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                   <span>
                     {getNotificationTypeLabel(n.type)} · {n.senderName}
-                    {!isRead && <span className="ml-2 text-blue-400 font-medium">Yangi</span>}
+                    {!isRead && <span className="ms-2 text-emerald-400 font-medium">{t('common.newBadge')}</span>}
                   </span>
                   <span className="font-mono tabular-nums">{formatUzDateTime(n.createdAt)}</span>
                 </div>
@@ -2078,12 +2086,12 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
                 </h3>
                 <p className="mt-1 text-sm text-slate-300 leading-relaxed">{n.message}</p>
                 {n.meta?.senderPhone && (
-                  <div className="mt-2 text-xs font-mono text-blue-300">
+                  <div className="mt-2 text-xs font-mono text-emerald-300">
                     Telefon: {n.meta.senderPhone}
                   </div>
                 )}
                 {n.meta?.parentPhone && (
-                  <div className="mt-2 text-xs font-mono text-violet-300">
+                  <div className="mt-2 text-xs font-mono text-amber-300">
                     Ota-ona telefoni: {n.meta.parentPhone}
                     {n.meta.followUpNote && ` · Qayd: ${n.meta.followUpNote}`}
                   </div>
@@ -2162,11 +2170,11 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnCls}>
               <XCircle className="w-4 h-4" />
-              Bekor qilish
+              {t('btn.cancel')}
             </button>
             <button type="submit" disabled={sending} className={primaryBtnCls}>
               <Send className="w-4 h-4" />
-              {sending ? 'Yuborilmoqda...' : 'Yuborish'}
+              {sending ? t('common.loading') : t('btn.send')}
             </button>
           </div>
         </form>

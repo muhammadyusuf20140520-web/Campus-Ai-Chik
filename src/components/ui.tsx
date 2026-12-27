@@ -17,7 +17,7 @@ export function SafeImage({
   if (failed || !src) {
     return (
       <div
-        className={`flex items-center justify-center bg-gradient-to-br from-[#0F1B3A] via-[#13224B] to-[#23194D] text-slate-300 ${className}`}
+        className={`flex items-center justify-center bg-gradient-to-br from-[#071A15] via-[#0B2620] to-[#241A0B] text-emerald-100 ${className}`}
       >
         <span className="font-display text-sm font-medium tracking-wide px-4 text-center">
           {fallbackTitle || alt}
@@ -54,7 +54,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#030712]/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#020605]/80 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -63,7 +63,7 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0B1224] border border-slate-700/60 shadow-2xl`}
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl bg-[#071210] border border-emerald-500/20 shadow-2xl`}
       >
         <div className="flex items-start justify-between gap-4 px-6 py-5 border-b border-slate-800/80">
           <div>
@@ -109,10 +109,10 @@ export function Field({
 }
 
 export const inputCls =
-  'w-full rounded-xl bg-[#070D1D] border border-slate-700/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25 transition-colors';
+  'w-full rounded-xl bg-[#050D0B] border border-emerald-900/60 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/25 transition-colors';
 
 export const selectCls =
-  'w-full rounded-xl bg-[#070D1D] border border-slate-700/70 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25 transition-colors';
+  'w-full rounded-xl bg-[#050D0B] border border-emerald-900/60 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/25 transition-colors';
 
 export const primaryBtnCls =
   'inline-flex items-center justify-center gap-2 rounded-xl primary-gradient px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0';
@@ -133,7 +133,7 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-700/70 bg-[#080F21]/60 px-6 py-12 text-center">
+    <div className="rounded-2xl border border-dashed border-emerald-800/60 bg-[#06110E]/65 px-6 py-12 text-center">
       <h4 className="font-display text-lg font-semibold text-white">{title}</h4>
       <p className="mt-2 max-w-md mx-auto text-sm text-slate-400 leading-relaxed">{description}</p>
       {action && <div className="mt-5 flex justify-center">{action}</div>}
@@ -156,10 +156,10 @@ export function ToastStack({
           t.kind === 'success' ? CheckCircle2 : t.kind === 'error' ? AlertCircle : Info;
         const tone =
           t.kind === 'success'
-            ? 'border-emerald-500/40 bg-[#0B1626]/95 text-emerald-100'
+            ? 'border-emerald-500/45 bg-[#071813]/95 text-emerald-100'
             : t.kind === 'error'
-              ? 'border-rose-500/40 bg-[#1B1022]/95 text-rose-100'
-              : 'border-blue-500/40 bg-[#0C1730]/95 text-blue-50';
+              ? 'border-rose-500/40 bg-[#1B1014]/95 text-rose-100'
+              : 'border-amber-500/40 bg-[#181409]/95 text-amber-50';
         return (
           <div
             key={t.id}

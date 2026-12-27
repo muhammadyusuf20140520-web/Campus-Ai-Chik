@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, GraduationCap, Lock, ShieldCheck, UserCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
+import { useI18n } from '../i18n/index.tsx';
 import { apiRequest } from '../lib/api.ts';
 import {
   UZ_MONTHS,
@@ -13,6 +14,7 @@ import { Field, inputCls, primaryBtnCls, secondaryBtnCls, selectCls } from '../c
 
 export function TeacherLoginPage() {
   const { setSession, navigate, showToast } = useApp();
+  const { t } = useI18n();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -43,11 +45,11 @@ export function TeacherLoginPage() {
   return (
     <div className="mx-auto max-w-lg px-5 py-16 sm:py-24">
       <div className="glass-panel rounded-3xl p-7 sm:p-10">
-        <div className="flex items-center gap-3 text-blue-400">
+        <div className="flex items-center gap-3 text-emerald-400">
           <UserCheck className="w-6 h-6" />
           <span className="text-sm font-medium">Xavfsiz kirish</span>
         </div>
-        <h1 className="mt-3 font-display text-3xl font-bold text-white">Ustoz kabinetiga kirish</h1>
+        <h1 className="mt-3 font-display text-3xl font-bold text-white">{t('auth.teacherTitle')}</h1>
         <p className="mt-2 text-sm text-slate-400">
           Ustoz logini va paroli faqat AI PARK administratori tomonidan yaratiladi va beriladi.
         </p>
@@ -58,7 +60,7 @@ export function TeacherLoginPage() {
               {error}
             </div>
           )}
-          <Field label="Foydalanuvchi nomi (Login)" required>
+          <Field label={t('auth.username')} required>
             <input
               type="text"
               autoComplete="username"
@@ -68,18 +70,18 @@ export function TeacherLoginPage() {
               className={inputCls}
             />
           </Field>
-          <Field label="Parol" required>
+          <Field label={t('auth.password')} required>
             <input
               type="password"
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Parolingizni kiriting"
+              placeholder={t('auth.password')}
               className={inputCls}
             />
           </Field>
           <button type="submit" disabled={loading} className={`${primaryBtnCls} w-full py-3`}>
-            {loading ? 'Tekshirilmoqda...' : 'Tizimga kirish'}
+            {loading ? t('common.loading') : t('auth.signIn')}
           </button>
         </form>
 
@@ -87,7 +89,7 @@ export function TeacherLoginPage() {
           <button
             type="button"
             onClick={() => navigate('student-register')}
-            className="text-blue-400 hover:text-blue-300 cursor-pointer"
+            className="text-emerald-400 hover:text-emerald-300 cursor-pointer"
           >
             O'quvchimisiz? Ro'yxatdan o'tish
           </button>
@@ -106,6 +108,7 @@ export function TeacherLoginPage() {
 
 export function AdminLoginPage() {
   const { setSession, navigate, showToast } = useApp();
+  const { t } = useI18n();
   const [statusLoading, setStatusLoading] = useState(true);
   const [configuredByEnv, setConfiguredByEnv] = useState(false);
   const [claimed, setClaimed] = useState(false);
@@ -189,14 +192,14 @@ export function AdminLoginPage() {
   return (
     <div className="mx-auto max-w-lg px-5 py-16 sm:py-24">
       <div className="glass-panel rounded-3xl p-7 sm:p-10">
-        <div className="flex items-center gap-3 text-violet-400">
+        <div className="flex items-center gap-3 text-amber-400">
           <ShieldCheck className="w-6 h-6" />
           <span className="text-sm font-medium">
             {isSetupMode ? 'Birinchi ishga tushirish' : 'Boshqaruv kirishi'}
           </span>
         </div>
         <h1 className="mt-3 font-display text-3xl font-bold text-white">
-          {isSetupMode ? 'Administrator hisobini yaratish' : 'Administrator kirishi'}
+          {isSetupMode ? t('auth.adminSetupTitle') : t('auth.adminTitle')}
         </h1>
         <p className="mt-2 text-sm text-slate-400 leading-relaxed">
           {isSetupMode
@@ -224,7 +227,7 @@ export function AdminLoginPage() {
                 />
               </Field>
             )}
-            <Field label="Administrator logini" required={!configuredByEnv}>
+            <Field label={t('auth.username')} required={!configuredByEnv}>
               <input
                 type="text"
                 autoComplete="username"
@@ -234,24 +237,24 @@ export function AdminLoginPage() {
                 className={inputCls}
               />
             </Field>
-            <Field label="Parol" required>
+            <Field label={t('auth.password')} required>
               <input
                 type="password"
                 autoComplete={isSetupMode ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={isSetupMode ? 'Kamida 8 ta belgi' : 'Administrator paroli'}
+                placeholder={t('auth.password')}
                 className={inputCls}
               />
             </Field>
             {isSetupMode && (
-              <Field label="Parolni tasdiqlang" required>
+              <Field label={t('auth.confirmPassword')} required>
                 <input
                   type="password"
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Parolni qayta kiriting"
+                  placeholder={t('auth.confirmPassword')}
                   className={inputCls}
                 />
               </Field>
@@ -259,10 +262,10 @@ export function AdminLoginPage() {
             <button type="submit" disabled={loading} className={`${primaryBtnCls} w-full py-3 mt-2`}>
               <Lock className="w-4 h-4" />
               {loading
-                ? 'Bajarilmoqda...'
+                ? t('common.loading')
                 : isSetupMode
-                  ? 'Administrator hisobini yaratish'
-                  : 'Admin paneliga kirish'}
+                  ? t('auth.createAccount')
+                  : t('auth.signIn')}
             </button>
           </form>
         )}
@@ -273,14 +276,14 @@ export function AdminLoginPage() {
             onClick={() => navigate('teacher-login')}
             className="hover:text-white cursor-pointer"
           >
-            Ustoz kirishi
+            {t('auth.teacherTitle')}
           </button>
           <button
             type="button"
             onClick={() => navigate('student-register')}
             className="hover:text-white cursor-pointer"
           >
-            O'quvchi kirishi
+            {t('auth.studentLoginTitle')}
           </button>
         </div>
       </div>
@@ -290,6 +293,7 @@ export function AdminLoginPage() {
 
 export function StudentRegisterPage() {
   const { setSession, navigate, showToast } = useApp();
+  const { t } = useI18n();
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [step, setStep] = useState<1 | 2>(1);
 
@@ -415,11 +419,11 @@ export function StudentRegisterPage() {
     <div className="mx-auto max-w-xl px-5 py-14 sm:py-20">
       <div className="glass-panel rounded-3xl p-7 sm:p-10">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-3 text-blue-400">
+          <div className="flex items-center gap-3 text-emerald-400">
             <GraduationCap className="w-6 h-6" />
             <span className="text-sm font-medium">O'quvchilar bo'limi</span>
           </div>
-          <div className="flex p-1 rounded-xl bg-[#070D1D] border border-slate-800">
+          <div className="flex p-1 rounded-xl bg-[#050D0B] border border-slate-800">
             <button
               type="button"
               onClick={() => {
@@ -427,10 +431,10 @@ export function StudentRegisterPage() {
                 setError('');
               }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                mode === 'register' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                mode === 'register' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Ro'yxatdan o'tish
+              {t('auth.registerTab')}
             </button>
             <button
               type="button"
@@ -439,10 +443,10 @@ export function StudentRegisterPage() {
                 setError('');
               }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                mode === 'login' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                mode === 'login' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Kirish
+              {t('auth.loginTab')}
             </button>
           </div>
         </div>
@@ -450,7 +454,7 @@ export function StudentRegisterPage() {
         {mode === 'register' ? (
           <>
             <h1 className="mt-4 font-display text-3xl font-bold text-white">
-              O'quvchi ro'yxatdan o'tish
+              {t('auth.studentRegTitle')}
             </h1>
             <p className="mt-2 text-sm text-slate-400">
               {step === 1
@@ -467,28 +471,28 @@ export function StudentRegisterPage() {
             {step === 1 ? (
               <form onSubmit={handleNextStep} className="mt-7 space-y-5" noValidate>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field label="Ism" required error={fieldErrors.firstName}>
+                  <Field label={t('auth.firstName')} required error={fieldErrors.firstName}>
                     <input
                       type="text"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Ismingiz"
+                      placeholder={t('auth.firstName')}
                       className={inputCls}
                     />
                   </Field>
-                  <Field label="Familiya" required error={fieldErrors.lastName}>
+                  <Field label={t('auth.lastName')} required error={fieldErrors.lastName}>
                     <input
                       type="text"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
-                      placeholder="Familiyangiz"
+                      placeholder={t('auth.lastName')}
                       className={inputCls}
                     />
                   </Field>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
-                  <Field label="Tug'ilgan yil" required error={fieldErrors.birthYear}>
+                  <Field label={t('auth.birthYear')} required error={fieldErrors.birthYear}>
                     <input
                       type="number"
                       min={1945}
@@ -499,13 +503,13 @@ export function StudentRegisterPage() {
                       className={`${inputCls} font-mono tabular-nums`}
                     />
                   </Field>
-                  <Field label="Tug'ilgan oy" required error={fieldErrors.birthMonth}>
+                  <Field label={t('auth.birthMonth')} required error={fieldErrors.birthMonth}>
                     <select
                       value={birthMonth}
                       onChange={(e) => setBirthMonth(e.target.value)}
                       className={selectCls}
                     >
-                      <option value="">Tanlang</option>
+                      <option value="">—</option>
                       {UZ_MONTHS.map((m, idx) => (
                         <option key={m} value={idx + 1}>
                           {m}
@@ -513,7 +517,7 @@ export function StudentRegisterPage() {
                       ))}
                     </select>
                   </Field>
-                  <Field label="Tug'ilgan kun" required error={fieldErrors.birthDay}>
+                  <Field label={t('auth.birthDay')} required error={fieldErrors.birthDay}>
                     <input
                       type="number"
                       min={1}
@@ -526,7 +530,7 @@ export function StudentRegisterPage() {
                   </Field>
                 </div>
 
-                <Field label="Telefon raqami" required error={fieldErrors.phone}>
+                <Field label={t('auth.phone')} required error={fieldErrors.phone}>
                   <input
                     type="tel"
                     value={phone}
@@ -540,13 +544,13 @@ export function StudentRegisterPage() {
                   type="submit"
                   className={`${primaryBtnCls} accent-glow w-full py-3.5 text-sm`}
                 >
-                  KEYINGI BOSQICHGA O'TISH
-                  <ArrowRight className="w-4 h-4" />
+                  {t('auth.nextStep')}
+                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                 </button>
               </form>
             ) : (
               <form onSubmit={handleRegisterFinish} className="mt-7 space-y-5">
-                <div className="rounded-xl bg-[#070D1D] border border-slate-800 px-4 py-3 text-sm text-slate-300">
+                <div className="rounded-xl bg-[#050D0B] border border-slate-800 px-4 py-3 text-sm text-slate-300">
                   <div className="font-semibold text-white">
                     {firstName} {lastName}
                   </div>
@@ -555,23 +559,23 @@ export function StudentRegisterPage() {
                   </div>
                 </div>
 
-                <Field label="Kabinet paroli" required>
+                <Field label={t('auth.password')} required>
                   <input
                     type="password"
                     autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Kamida 6 ta belgi"
+                    placeholder={t('auth.password')}
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Parolni tasdiqlang" required>
+                <Field label={t('auth.confirmPassword')} required>
                   <input
                     type="password"
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Parolni qayta kiriting"
+                    placeholder={t('auth.confirmPassword')}
                     className={inputCls}
                   />
                 </Field>
@@ -582,15 +586,15 @@ export function StudentRegisterPage() {
                     onClick={() => setStep(1)}
                     className={secondaryBtnCls}
                   >
-                    <ArrowLeft className="w-4 h-4" />
-                    Orqaga
+                    <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+                    {t('btn.back')}
                   </button>
                   <button
                     type="submit"
                     disabled={loading}
                     className={`${primaryBtnCls} flex-1 py-3`}
                   >
-                    {loading ? 'Hisob yaratilmoqda...' : 'Hisob yaratish va kirish'}
+                    {loading ? t('common.loading') : t('auth.createAccount')}
                   </button>
                 </div>
               </form>
@@ -598,7 +602,9 @@ export function StudentRegisterPage() {
           </>
         ) : (
           <>
-            <h1 className="mt-4 font-display text-3xl font-bold text-white">O'quvchi kirishi</h1>
+            <h1 className="mt-4 font-display text-3xl font-bold text-white">
+              {t('auth.studentLoginTitle')}
+            </h1>
             <p className="mt-2 text-sm text-slate-400">
               Ro'yxatdan o'tgan telefon raqamingiz va parolingiz bilan kiring.
             </p>
@@ -609,7 +615,7 @@ export function StudentRegisterPage() {
                   {error}
                 </div>
               )}
-              <Field label="Telefon raqami" required>
+              <Field label={t('auth.phone')} required>
                 <input
                   type="tel"
                   value={loginPhone}
@@ -618,18 +624,18 @@ export function StudentRegisterPage() {
                   className={`${inputCls} font-mono`}
                 />
               </Field>
-              <Field label="Parol" required>
+              <Field label={t('auth.password')} required>
                 <input
                   type="password"
                   autoComplete="current-password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Parolingizni kiriting"
+                  placeholder={t('auth.password')}
                   className={inputCls}
                 />
               </Field>
               <button type="submit" disabled={loading} className={`${primaryBtnCls} w-full py-3`}>
-                {loading ? 'Tekshirilmoqda...' : 'Kabinetga kirish'}
+                {loading ? t('common.loading') : t('auth.signIn')}
               </button>
             </form>
           </>
@@ -641,14 +647,14 @@ export function StudentRegisterPage() {
             onClick={() => navigate('teacher-login')}
             className="hover:text-white cursor-pointer"
           >
-            Ustoz kirishi
+            {t('auth.teacherTitle')}
           </button>
           <button
             type="button"
             onClick={() => navigate('admin-login')}
             className="hover:text-white cursor-pointer"
           >
-            Admin paneli
+            {t('role.admin')}
           </button>
         </div>
       </div>

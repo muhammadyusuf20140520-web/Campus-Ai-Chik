@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Mail, MapPin, Phone, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
+import { useI18n } from '../i18n/index.tsx';
 import { apiRequest } from '../lib/api.ts';
 import {
   ABOUT_IMAGE,
@@ -21,12 +22,13 @@ import {
 
 export function AboutPage() {
   const { navigate } = useApp();
+  const { t } = useI18n();
   return (
     <div className="mx-auto max-w-7xl px-5 sm:px-8 py-16">
       <div className="max-w-3xl">
-        <p className="text-sm font-medium text-blue-400">AI PARK haqida</p>
+        <p className="text-sm font-medium text-teal-300">{t('nav.about')}</p>
         <h1 className="mt-3 font-display text-4xl sm:text-5xl font-bold text-white leading-tight">
-          Ta'lim sifatini raqamli aniqlik bilan yangi bosqichga olib chiqamiz
+          {t('home.ecosystemTitle')}
         </h1>
         <p className="mt-5 text-base sm:text-lg text-slate-300 leading-relaxed">
           AI PARK — zamonaviy texnologiya markazlari, maktablar va akademiyalar uchun yaratilgan
@@ -46,7 +48,7 @@ export function AboutPage() {
 
       <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="glass-panel rounded-2xl p-6">
-          <div className="font-mono text-xs text-blue-400">01</div>
+          <div className="font-mono text-xs text-emerald-400">01</div>
           <h3 className="mt-2 font-display text-xl font-semibold text-white">Administrator</h3>
           <p className="mt-2 text-sm text-slate-400 leading-relaxed">
             Ustoz va o'quvchi hisoblari, ruxsatlar, kurslar, guruhlar, to'lovlar, ota-onalar
@@ -54,7 +56,7 @@ export function AboutPage() {
           </p>
         </div>
         <div className="glass-panel rounded-2xl p-6">
-          <div className="font-mono text-xs text-violet-400">02</div>
+          <div className="font-mono text-xs text-amber-400">02</div>
           <h3 className="mt-2 font-display text-xl font-semibold text-white">Ustoz</h3>
           <p className="mt-2 text-sm text-slate-400 leading-relaxed">
             Biriktirilgan o'quvchilar ro'yxati, dars jadvali, uyga vazifa, davomat va Dars tahlili
@@ -62,7 +64,7 @@ export function AboutPage() {
           </p>
         </div>
         <div className="glass-panel rounded-2xl p-6">
-          <div className="font-mono text-xs text-sky-400">03</div>
+          <div className="font-mono text-xs text-teal-400">03</div>
           <h3 className="mt-2 font-display text-xl font-semibold text-white">O'quvchi</h3>
           <p className="mt-2 text-sm text-slate-400 leading-relaxed">
             Shaxsiy profil, kurslar, real vaqtda yangilanadigan dars jadvali, vazifalar,
@@ -93,6 +95,7 @@ export function AboutPage() {
 
 export function CoursesPage() {
   const { publicOverview, navigate } = useApp();
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
 
@@ -108,37 +111,37 @@ export function CoursesPage() {
   }, [publicOverview.courses, search, category]);
 
   const categories = [
-    { key: 'all', label: 'Barchasi' },
-    { key: 'ai', label: "Sun'iy intellekt" },
-    { key: 'robotics', label: 'Robototexnika' },
-    { key: 'programming', label: 'Dasturlash' },
-    { key: 'design', label: 'Dizayn' },
+    { key: 'all', label: t('track.all') },
+    { key: 'ai', label: t('track.ai') },
+    { key: 'robotics', label: t('track.robotics') },
+    { key: 'programming', label: t('track.programming') },
+    { key: 'design', label: t('track.design') },
   ];
 
   return (
     <div className="mx-auto max-w-7xl px-5 sm:px-8 py-16">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div>
-          <p className="text-sm font-medium text-blue-400">O'quv dasturlari</p>
-          <h1 className="mt-2 font-display text-4xl font-bold text-white">Kurslar</h1>
+          <p className="text-sm font-medium text-teal-300">{t('home.tracksKicker')}</p>
+          <h1 className="mt-2 font-display text-4xl font-bold text-white">{t('nav.courses')}</h1>
           <p className="mt-2 text-sm text-slate-400">
             Barcha kurs ma'lumotlari va narxlari to'g'ridan-to'g'ri ma'lumotlar bazasidan olinadi.
           </p>
         </div>
 
         <div className="relative w-full lg:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Kurs nomi bo'yicha qidirish..."
-            className={`${inputCls} pl-10`}
+            placeholder={t('common.search')}
+            className={`${inputCls} ps-10`}
           />
         </div>
       </div>
 
-      <div className="mt-8 flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#0B1224] border border-slate-800/80 w-fit">
+      <div className="mt-8 flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#071210] border border-slate-800/80 w-fit">
         {categories.map((cat) => (
           <button
             key={cat.key}
@@ -146,7 +149,7 @@ export function CoursesPage() {
             onClick={() => setCategory(cat.key)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               category === cat.key
-                ? 'bg-blue-600 text-white'
+                ? 'bg-emerald-600 text-white'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -200,7 +203,7 @@ export function CoursesPage() {
                     <ul className="mt-4 space-y-1.5 text-xs text-slate-300">
                       {course.objectives.slice(0, 3).map((obj, idx) => (
                         <li key={idx} className="flex items-start gap-2">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                           <span>{obj}</span>
                         </li>
                       ))}
@@ -238,6 +241,7 @@ export function CoursesPage() {
 
 export function ContactPage() {
   const { showToast } = useApp();
+  const { t } = useI18n();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('+998 ');
   const [message, setMessage] = useState('');
@@ -284,9 +288,9 @@ export function ContactPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-5 space-y-6">
           <div>
-            <p className="text-sm font-medium text-blue-400">Aloqa</p>
+            <p className="text-sm font-medium text-teal-300">{t('nav.contact')}</p>
             <h1 className="mt-2 font-display text-4xl font-bold text-white">
-              Savollaringiz bormi?
+              {t('common.sendMsg')}
             </h1>
             <p className="mt-3 text-sm text-slate-400 leading-relaxed">
               Xabaringiz to'g'ridan-to'g'ri AI PARK ma'muriyatining bildirishnomalar markaziga
@@ -296,21 +300,21 @@ export function ContactPage() {
 
           <div className="glass-panel rounded-2xl p-6 space-y-5 text-sm">
             <div className="flex items-start gap-3">
-              <MapPin className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
+              <MapPin className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div>
                 <div className="font-semibold text-white">Manzil</div>
                 <div className="text-slate-400">Toshkent shahri, IT innovatsiyalar hududi</div>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Phone className="w-5 h-5 text-violet-400 shrink-0 mt-0.5" />
+              <Phone className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               <div>
                 <div className="font-semibold text-white">Ish vaqti</div>
                 <div className="text-slate-400">Dushanba – Shanba, 09:00 – 19:00</div>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Mail className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+              <Mail className="w-5 h-5 text-teal-400 shrink-0 mt-0.5" />
               <div>
                 <div className="font-semibold text-white">Elektron pochta</div>
                 <div className="text-slate-400">info@aipark.uz</div>
@@ -347,16 +351,16 @@ export function ContactPage() {
                     {error}
                   </div>
                 )}
-                <Field label="Ism va familiya" required>
+                <Field label={t('common.fullName')} required>
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Masalan: Azizbek Karimov"
+                    placeholder={t('common.fullName')}
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Telefon raqami" required>
+                <Field label={t('auth.phone')} required>
                   <input
                     type="tel"
                     value={phone}
@@ -365,17 +369,17 @@ export function ContactPage() {
                     className={`${inputCls} font-mono`}
                   />
                 </Field>
-                <Field label="Xabar matni" required>
+                <Field label={t('common.message')} required>
                   <textarea
                     rows={4}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Qaysi kurs yoki savol bo'yicha murojaat qilayotganingizni yozing..."
+                    placeholder={t('common.message')}
                     className={inputCls}
                   />
                 </Field>
                 <button type="submit" disabled={submitting} className={`${primaryBtnCls} w-full`}>
-                  {submitting ? 'Yuborilmoqda...' : 'Xabarni yuborish'}
+                  {submitting ? t('common.loading') : t('common.sendMsg')}
                 </button>
               </form>
             )}

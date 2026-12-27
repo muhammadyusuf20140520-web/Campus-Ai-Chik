@@ -21,6 +21,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../context/AppContext.tsx';
+import { useI18n } from '../i18n/index.tsx';
 import {
   computeNextLessonCountdown,
   formatMoney,
@@ -35,6 +36,7 @@ import { EmptyState, MetricBlock } from '../components/ui.tsx';
 
 export function StudentDashboard() {
   const { snapshot, unreadCount } = useApp();
+  const { t } = useI18n();
   const [section, setSection] = useState('overview');
 
   const profile = snapshot?.students[0] || null;
@@ -49,14 +51,14 @@ export function StudentDashboard() {
   const payments = snapshot?.payments || [];
 
   const navItems: SidebarNavItem[] = [
-    { key: 'overview', label: "Umumiy ko'rinish", icon: LayoutDashboard },
-    { key: 'profile', label: 'Mening profilim', icon: User },
-    { key: 'courses', label: 'Mening kurslarim', icon: BookOpen },
-    { key: 'schedule', label: 'Dars jadvali', icon: Calendar },
-    { key: 'lessons', label: 'Darslar va vazifalar', icon: ClipboardCheck },
-    { key: 'progress', label: 'Mening natijalarim', icon: LineChartIcon },
-    { key: 'payments', label: "Oylik to'lov", icon: CreditCard },
-    { key: 'notifications', label: 'Bildirishnomalar', icon: Bell, badge: unreadCount },
+    { key: 'overview', label: t('dash.overview'), icon: LayoutDashboard },
+    { key: 'profile', label: t('dash.profile'), icon: User },
+    { key: 'courses', label: t('dash.myCourses'), icon: BookOpen },
+    { key: 'schedule', label: t('dash.schedules'), icon: Calendar },
+    { key: 'lessons', label: t('dash.lessons'), icon: ClipboardCheck },
+    { key: 'progress', label: t('dash.myProgress'), icon: LineChartIcon },
+    { key: 'payments', label: t('dash.monthlyPayment'), icon: CreditCard },
+    { key: 'notifications', label: t('dash.notifications'), icon: Bell, badge: unreadCount },
   ];
 
   const nextLesson = useMemo(() => computeNextLessonCountdown(schedules), [schedules]);
@@ -92,7 +94,7 @@ export function StudentDashboard() {
 
   return (
     <DashboardShell
-      roleTitle="O'quvchi kabineti"
+      roleTitle={t('role.student')}
       items={navItems}
       activeKey={section}
       onSelect={setSection}
@@ -101,31 +103,31 @@ export function StudentDashboard() {
         <div className="space-y-8">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricBlock
-              label="Talaba ID"
+              label="ID"
               value={profile?.studentCode || '—'}
               hint={profile?.fullName}
             />
             <MetricBlock
-              label="Davomat"
+              label={t('dash.attendance')}
               value={attRate !== null ? `${attRate}%` : '—'}
-              hint={`${attendance.length} ta dars qaydi`}
+              hint={`${attendance.length}`}
             />
             <MetricBlock
-              label="O'zlashtirish"
+              label={t('dash.myProgress')}
               value={avgProgress !== null ? `${avgProgress}%` : '—'}
-              hint={`${analyses.length} ta tahlil`}
+              hint={`${analyses.length}`}
             />
             <MetricBlock
-              label="Qoldiq to'lov"
+              label={t('dash.monthlyPayment')}
               value={formatMoney(outstanding)}
-              hint={payments.length > 0 ? `${payments.length} ta oylik yozuv` : "Hali belgilanmagan"}
+              hint={payments.length > 0 ? `${payments.length}` : '—'}
             />
           </div>
 
           {nextLesson && (
-            <div className="glass-panel rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-blue-500/30">
+            <div className="glass-panel rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-emerald-400/35">
               <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs text-blue-400 font-medium">
+                <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
                   <Clock className="w-4 h-4" />
                   Keyingi dars
                 </div>
@@ -136,7 +138,7 @@ export function StudentDashboard() {
                   Xona: {nextLesson.schedule.room}
                 </div>
               </div>
-              <div className="font-mono text-lg font-semibold text-violet-300 tabular-nums">
+              <div className="font-mono text-lg font-semibold text-amber-300 tabular-nums">
                 {nextLesson.countdownText}
               </div>
             </div>
@@ -154,20 +156,20 @@ export function StudentDashboard() {
       {section === 'profile' && (
         <div className="max-w-2xl space-y-6">
           <div className="glass-panel rounded-2xl p-7 space-y-5">
-            <h2 className="font-display text-2xl font-semibold text-white">Mening profilim</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.profile')}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm">
               <div>
-                <div className="text-xs text-slate-400">To'liq ism</div>
+                <div className="text-xs text-slate-400">{t('common.fullName')}</div>
                 <div className="mt-1 font-semibold text-white">{profile?.fullName || '—'}</div>
               </div>
               <div>
-                <div className="text-xs text-slate-400">O'quvchi ID</div>
-                <div className="mt-1 font-mono text-blue-300 font-semibold tabular-nums">
+                <div className="text-xs text-slate-400">ID</div>
+                <div className="mt-1 font-mono text-emerald-300 font-semibold tabular-nums">
                   {profile?.studentCode || '—'}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-400">Telefon raqami</div>
+                <div className="text-xs text-slate-400">{t('auth.phone')}</div>
                 <div className="mt-1 font-mono text-white">{profile?.phone || '—'}</div>
               </div>
               <div>
@@ -195,10 +197,10 @@ export function StudentDashboard() {
 
       {section === 'courses' && (
         <div className="space-y-6">
-          <h2 className="font-display text-2xl font-semibold text-white">Mening kurslarim</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.myCourses')}</h2>
           {courses.length === 0 ? (
             <EmptyState
-              title="Biriktirilgan kurslar yo'q"
+              title={t('common.noData')}
               description="Administrator sizni kursga biriktirganda bu yerda dastur tafsilotlari ko'rinadi."
             />
           ) : (
@@ -217,7 +219,7 @@ export function StudentDashboard() {
                       {course.description || "Amaliy mashg'ulotlarga asoslangan kurs."}
                     </p>
                     {teacher && (
-                      <div className="text-sm text-blue-300">
+                      <div className="text-sm text-emerald-300">
                         Ustoz: {teacher.fullName} ({teacher.specialty})
                       </div>
                     )}
@@ -244,7 +246,7 @@ export function StudentDashboard() {
       {section === 'schedule' && (
         <div className="space-y-6">
           <div>
-            <h2 className="font-display text-2xl font-semibold text-white">Mening dars jadvalim</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.schedules')}</h2>
             <p className="text-sm text-slate-400">
               Ustoz jadvalni o'zgartirsa, bu sahifa avtomatik yangilanadi.
             </p>
@@ -255,7 +257,7 @@ export function StudentDashboard() {
                 Keyingi dars: <span className="text-white font-semibold">{nextLesson.dayName}</span>{' '}
                 · <span className="font-mono">{nextLesson.schedule.startTime}</span>
               </div>
-              <div className="font-mono text-sm font-semibold text-blue-400 tabular-nums">
+              <div className="font-mono text-sm font-semibold text-emerald-400 tabular-nums">
                 {nextLesson.countdownText}
               </div>
             </div>
@@ -281,10 +283,10 @@ export function StudentDashboard() {
                           sch.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
                         }`}
                       >
-                        {sch.status === 'active' ? 'Faol' : 'Bekor qilingan'}
+                        {sch.status === 'active' ? t('status.active') : t('status.cancelled')}
                       </span>
                     </div>
-                    <div className="text-sm text-blue-300">{sch.days.join(', ')}</div>
+                    <div className="text-sm text-emerald-300">{sch.days.join(', ')}</div>
                     <div className="font-mono text-lg text-white tabular-nums">
                       {sch.startTime} – {sch.endTime}
                     </div>
@@ -301,10 +303,10 @@ export function StudentDashboard() {
 
       {section === 'lessons' && (
         <div className="space-y-6">
-          <h2 className="font-display text-2xl font-semibold text-white">Darslar va vazifalar</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.lessons')}</h2>
           {lessons.length === 0 && homework.length === 0 ? (
             <EmptyState
-              title="Darslar hali qo'shilmagan"
+              title={t('common.noData')}
               description="Yaqinlashayotgan va yakunlangan darslar, uyga vazifalar hamda ustoz e'lonlari shu yerda ko'rinadi."
             />
           ) : (
@@ -321,28 +323,28 @@ export function StudentDashboard() {
                           ? 'text-emerald-400'
                           : l.status === 'cancelled'
                             ? 'text-rose-400'
-                            : 'text-sky-400'
+                            : 'text-teal-400'
                       }
                     >
                       {l.status === 'completed'
-                        ? 'Yakunlangan'
+                        ? t('status.completed')
                         : l.status === 'cancelled'
-                          ? 'Bekor qilingan'
-                          : 'Yaqinlashayotgan'}
+                          ? t('status.cancelled')
+                          : t('status.upcoming')}
                     </span>
                   </div>
                   <h3 className="font-display text-lg font-semibold text-white">{l.title}</h3>
-                  {l.topic && <div className="text-sm text-blue-300">Mavzu: {l.topic}</div>}
+                  {l.topic && <div className="text-sm text-emerald-300">Mavzu: {l.topic}</div>}
                   {l.description && <p className="text-sm text-slate-300">{l.description}</p>}
                   {l.homeworkText && (
-                    <div className="rounded-xl bg-[#070D1D] border border-slate-800 p-3.5 text-sm">
-                      <span className="text-xs font-medium text-violet-300 block">Uyga vazifa</span>
+                    <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-3.5 text-sm">
+                      <span className="text-xs font-medium text-amber-300 block">Uyga vazifa</span>
                       <span className="text-slate-200">{l.homeworkText}</span>
                     </div>
                   )}
                   {l.announcement && (
-                    <div className="rounded-xl bg-[#070D1D] border border-slate-800 p-3.5 text-sm">
-                      <span className="text-xs font-medium text-blue-300 block">Ustoz e'loni</span>
+                    <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-3.5 text-sm">
+                      <span className="text-xs font-medium text-emerald-300 block">Ustoz e'loni</span>
                       <span className="text-slate-200">{l.announcement}</span>
                     </div>
                   )}
@@ -355,7 +357,7 @@ export function StudentDashboard() {
 
       {section === 'progress' && (
         <div className="space-y-6">
-          <h2 className="font-display text-2xl font-semibold text-white">Mening natijalarim</h2>
+          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.myProgress')}</h2>
 
           <div className="glass-panel rounded-2xl p-6 space-y-4">
             <h3 className="font-display text-lg font-semibold text-white">O'zlashtirish grafigi</h3>
@@ -372,15 +374,15 @@ export function StudentDashboard() {
                     <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={12} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0B1224',
+                        backgroundColor: '#071210',
                         border: '1px solid rgba(148,163,184,0.2)',
                         borderRadius: '12px',
                         color: '#F8FAFC',
                       }}
                     />
                     <Legend />
-                    <Line type="monotone" dataKey="O'zlashtirish" stroke="#3B82F6" strokeWidth={2.5} />
-                    <Line type="monotone" dataKey="Uyga vazifa" stroke="#8B5CF6" strokeWidth={2.5} />
+                    <Line type="monotone" dataKey="O'zlashtirish" stroke="#10B981" strokeWidth={2.5} />
+                    <Line type="monotone" dataKey="Uyga vazifa" stroke="#F59E0B" strokeWidth={2.5} />
                     <Line type="monotone" dataKey="Test" stroke="#10B981" strokeWidth={2} />
                   </LineChart>
                 </ResponsiveContainer>
@@ -396,7 +398,7 @@ export function StudentDashboard() {
               </div>
               {a.comment && <p className="text-sm text-slate-200">{a.comment}</p>}
               {a.recommendation && (
-                <p className="text-xs text-blue-300">Tavsiya: {a.recommendation}</p>
+                <p className="text-xs text-emerald-300">Tavsiya: {a.recommendation}</p>
               )}
             </div>
           ))}
@@ -434,7 +436,7 @@ export function StudentDashboard() {
       {section === 'payments' && (
         <div className="space-y-6">
           <div>
-            <h2 className="font-display text-2xl font-semibold text-white">Oylik to'lovlar</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.monthlyPayment')}</h2>
             <p className="text-sm text-slate-400">
               To'lov miqdori va holati faqat administrator yoki vakolatli ustoz tomonidan
               belgilanadi.
@@ -442,23 +444,23 @@ export function StudentDashboard() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <MetricBlock label="Jami hisoblangan" value={formatMoney(totalDue)} />
-            <MetricBlock label="To'langan" value={formatMoney(totalPaid)} />
+            <MetricBlock label={t('status.paid')} value={formatMoney(totalPaid)} />
             <MetricBlock label="Qoldiq balans" value={formatMoney(outstanding)} />
           </div>
           {payments.length === 0 ? (
             <EmptyState
-              title="To'lov yozuvlari hali kiritilmagan"
+              title={t('common.noData')}
               description="Oylik kurs to'lovlari belgilanishi bilan ular shu yerda ko'rinadi."
             />
           ) : (
             <div className="glass-panel rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
+                <table className="w-full text-sm text-start">
                   <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
                     <tr>
                       <th className="px-5 py-3.5 font-medium">Oy</th>
-                      <th className="px-5 py-3.5 font-medium text-right">Summa</th>
-                      <th className="px-5 py-3.5 font-medium text-right">To'langan</th>
+                      <th className="px-5 py-3.5 font-medium text-end">Summa</th>
+                      <th className="px-5 py-3.5 font-medium text-end">{t('status.paid')}</th>
                       <th className="px-5 py-3.5 font-medium">Muddat</th>
                       <th className="px-5 py-3.5 font-medium">Holat</th>
                     </tr>
@@ -471,17 +473,17 @@ export function StudentDashboard() {
                           <td className="px-5 py-3.5 font-mono text-white tabular-nums">
                             {p.monthLabel}
                           </td>
-                          <td className="px-5 py-3.5 font-mono text-right text-slate-200 tabular-nums">
+                          <td className="px-5 py-3.5 font-mono text-end text-slate-200 tabular-nums">
                             {formatMoney(p.amountDue)}
                           </td>
-                          <td className="px-5 py-3.5 font-mono text-right text-emerald-400 tabular-nums">
+                          <td className="px-5 py-3.5 font-mono text-end text-emerald-400 tabular-nums">
                             {formatMoney(p.amountPaid)}
                           </td>
                           <td className="px-5 py-3.5 font-mono text-slate-400 tabular-nums">
                             {formatUzDate(p.dueDate)}
                           </td>
                           <td className={`px-5 py-3.5 font-medium ${meta.colorClass}`}>
-                            {meta.label}
+                            {t(`status.${p.status}`)}
                           </td>
                         </tr>
                       );

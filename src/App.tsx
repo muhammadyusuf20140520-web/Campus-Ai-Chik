@@ -1,4 +1,6 @@
 import { AppProvider, useApp } from './context/AppContext.tsx';
+import { I18nProvider } from './i18n/index.tsx';
+import { AmbientBackdrop } from './components/AmbientBackdrop.tsx';
 import { Navbar } from './components/Navbar.tsx';
 import { Footer } from './components/Footer.tsx';
 import { ToastStack } from './components/ui.tsx';
@@ -16,19 +18,21 @@ function AppRouter() {
 
   if (isDashboard && user) {
     return (
-      <>
+      <div className="relative min-h-screen page-enter">
+        <AmbientBackdrop />
         {user.role === 'admin' && <AdminDashboard />}
         {user.role === 'teacher' && <TeacherDashboard />}
         {user.role === 'student' && <StudentDashboard />}
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
-      </>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="relative min-h-screen flex flex-col">
+      <AmbientBackdrop />
       <Navbar />
-      <main className="flex-1">
+      <main key={page} className="flex-1 page-enter">
         {page === 'home' && <HomePage />}
         {page === 'about' && <AboutPage />}
         {page === 'courses' && <CoursesPage />}
@@ -46,8 +50,10 @@ function AppRouter() {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppRouter />
-    </AppProvider>
+    <I18nProvider>
+      <AppProvider>
+        <AppRouter />
+      </AppProvider>
+    </I18nProvider>
   );
 }

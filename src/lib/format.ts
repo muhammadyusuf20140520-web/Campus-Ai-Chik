@@ -197,12 +197,12 @@ export function isValidUzPhoneClient(phone: string): boolean {
 }
 
 export const COURSE_IMAGES: Record<string, string> = {
-  ai: '/src/assets/images/course_ai_ml_1798191088923.jpg',
-  robotics: '/src/assets/images/course_robotics_1798191090071.jpg',
-  programming: '/src/assets/images/course_programming_1798191090867.jpg',
-  design: '/src/assets/images/course_ai_ml_1798191088923.jpg',
-  other: '/src/assets/images/course_programming_1798191090867.jpg',
+  ai: '/src/assets/images/track_emerald_ai_1798352446413.jpg',
+  robotics: '/src/assets/images/track_emerald_robotics_1798352446485.jpg',
+  programming: '/src/assets/images/track_emerald_code_1798352446566.jpg',
+  design: '/src/assets/images/track_emerald_ai_1798352446413.jpg',
+  other: '/src/assets/images/track_emerald_code_1798352446566.jpg',
 };
 
-export const HERO_IMAGE = '/src/assets/images/hero_ai_campus_1798191088457.jpg';
-export const ABOUT_IMAGE = '/src/assets/images/about_students_lab_1798191090323.jpg';
+export const HERO_IMAGE = '/src/assets/images/hero_emerald_campus_1798352446127.jpg';
+export const ABOUT_IMAGE = '/src/assets/images/about_emerald_lab_1798352447283.jpg';
