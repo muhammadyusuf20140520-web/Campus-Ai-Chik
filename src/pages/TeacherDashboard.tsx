@@ -229,7 +229,7 @@ export function TeacherDashboard() {
                   className={secondaryBtnCls}
                 >
                   <Link2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Ulanish kodi yaratish
+                  O'quvchi kodi yaratish
                 </button>
                 {isSuperTeacher && (
                   <button

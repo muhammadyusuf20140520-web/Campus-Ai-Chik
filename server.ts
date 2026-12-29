@@ -20,7 +20,14 @@ import {
   verifyToken,
   verifyTokenVersion,
 } from './server/auth.ts';
-import { generateStudentCode, getDb, logActivity, saveDb } from './server/db.ts';
+import {
+  DatabaseStorageError,
+  generateStudentCode,
+  getDb,
+  getDbStorageHealth,
+  logActivity,
+  saveDb,
+} from './server/db.ts';
 import {
   VALID_DAYS,
   clampNumber,
@@ -68,8 +75,49 @@ interface AuthRequest extends Request {
 }
 
 const PORT = Number(process.env.PORT) || 3000;
-const app = express();
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+export const app = express();
 app.use(express.json({ limit: '512kb' }));
+
+function logDiagnostic(
+  level: 'info' | 'warn' | 'error',
+  event: string,
+  meta: Record<string, string | number | boolean | undefined>,
+) {
+  // Never log secrets, passwords, 6-digit login codes, connection codes, hashes, or phone numbers
+  const entry = {
+    ts: new Date().toISOString(),
+    level,
+    event,
+    runtime: IS_SERVERLESS ? 'serverless' : 'node_server',
+    ...meta,
+  };
+  const line = JSON.stringify(entry);
+  if (level === 'error') console.error(line);
+  else if (level === 'warn') console.warn(line);
+  else console.log(line);
+}
+
+function handleServerError(
+  res: Response,
+  err: unknown,
+  event: string,
+  fallbackMessage: string,
+  extraMeta: Record<string, string | number | boolean | undefined> = {},
+) {
+  if (err instanceof DatabaseStorageError) {
+    logDiagnostic('error', event, { status: 503, errorCode: err.code, ...extraMeta });
+    res.status(503).json({ error: err.message, code: err.code });
+    return;
+  }
+  const message = (err as Error)?.message || fallbackMessage;
+  logDiagnostic('error', event, {
+    status: 500,
+    errorName: (err as Error)?.name || 'Error',
+    ...extraMeta,
+  });
+  res.status(500).json({ error: message, code: 'INTERNAL_ERROR' });
+}
 
 // Security headers (no X-Frame-Options because AI Studio renders in an iframe)
 app.use((_req, res, next) => {
@@ -701,6 +749,29 @@ function buildSnapshot(user: SessionUser): DashboardSnapshot {
   };
 }
 
+// ==================== DIAGNOSTIC HEALTH CHECK ====================
+
+app.get('/api/health', (_req, res) => {
+  const storage = getDbStorageHealth();
+  const sessionSecretConfigured = Boolean(
+    process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16,
+  );
+  const adminOverrideConfigured = Boolean(getEnvAdminAccessCode());
+  const ok = storage.writable || !IS_SERVERLESS;
+  res.status(ok ? 200 : 503).json({
+    ok,
+    runtime: IS_SERVERLESS ? 'serverless' : 'node_server',
+    storage,
+    env: {
+      nodeEnv: process.env.NODE_ENV || 'development',
+      sessionSecretConfigured,
+      adminOverrideConfigured,
+      vercelEnv: process.env.VERCEL_ENV || null,
+    },
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // ==================== PUBLIC ROUTES ====================
 
 app.get('/api/public/overview', (_req, res) => {
@@ -1263,6 +1334,11 @@ app.get('/api/auth/me', requireAuth, (req: AuthRequest, res) => {
 // ==================== REAL-TIME STREAM & SNAPSHOT ====================
 
 app.get('/api/events', requireAuth, (req: AuthRequest, res) => {
+  // Serverless runtimes terminate long-lived SSE streams; return 204 cleanly
+  if (IS_SERVERLESS) {
+    res.status(204).end();
+    return;
+  }
   const user = req.user!;
   const clientId = generateId('sse');
   res.setHeader('Content-Type', 'text/event-stream');
@@ -2291,13 +2367,23 @@ app.post(
       });
       saveDb(db);
       broadcastChange(['connection_codes', 'activity_logs'], [teacher.id]);
-      res.status(201).json({ connectionCode: record });
-    } catch (err) {
-      res.status(500).json({
-        error:
-          (err as Error).message ||
-          "Ulanish kodini yaratishda server xatoligi yuz berdi. Qayta urinib ko'ring.",
+      logDiagnostic('info', 'CONNECTION_CODE_CREATE_OK', {
+        status: 201,
+        codeId: record.id,
+        teacherId: teacher.id,
+        actorRole: req.user!.role,
+        hasGroup: Boolean(validatedGroupId),
+        usageType,
       });
+      res.status(201).json({ connectionCode: record, message: 'Kod muvaffaqiyatli yaratildi.' });
+    } catch (err) {
+      handleServerError(
+        res,
+        err,
+        'CONNECTION_CODE_CREATE_ERR',
+        'Kod yaratishda server xatoligi yuz berdi.',
+        { actorRole: req.user?.role, actorId: req.user?.id },
+      );
     }
   },
 );
@@ -2504,8 +2590,26 @@ app.post('/api/connections/redeem', requireAuth, requireRoles('student'), (req: 
     })`,
   });
 
-  saveDb(db);
+  try {
+    saveDb(db);
+  } catch (err) {
+    handleServerError(
+      res,
+      err,
+      'CONNECTION_REDEEM_ERR',
+      "Ulanishni ma'lumotlar bazasiga saqlashda xatolik yuz berdi.",
+      { studentId: student.id, teacherId: teacher.id },
+    );
+    return;
+  }
   recordRedeemSuccess(clientKey);
+  logDiagnostic('info', 'CONNECTION_REDEEM_OK', {
+    status: 201,
+    connectionId: connection.id,
+    teacherId: teacher.id,
+    studentId: student.id,
+    hasGroup: Boolean(attachedGroup),
+  });
   broadcastChange(
     ['connection_codes', 'connections', 'students', 'groups', 'notifications', 'activity_logs'],
     [teacher.id, student.id],
@@ -3330,6 +3434,52 @@ app.post('/api/notifications/read-all', requireAuth, (req: AuthRequest, res) => 
   res.json({ ok: true });
 });
 
+// ==================== GUARANTEED JSON API FALLBACKS ====================
+
+app.all('/api/*', (req, res) => {
+  logDiagnostic('warn', 'API_NOT_FOUND', {
+    method: req.method,
+    path: req.path,
+    status: 404,
+  });
+  res.status(404).json({
+    error: `API manzili topilmadi (${req.method} ${req.path}).`,
+    code: 'API_NOT_FOUND',
+  });
+});
+
+// Express JSON error boundary — prevents HTML error pages on /api/*
+app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
+  if (!req.path.startsWith('/api/')) {
+    next(err);
+    return;
+  }
+  if (err instanceof DatabaseStorageError) {
+    logDiagnostic('error', 'EXPRESS_DB_ERROR', {
+      method: req.method,
+      path: req.path,
+      status: 503,
+      errorCode: err.code,
+    });
+    res.status(503).json({ error: err.message, code: err.code });
+    return;
+  }
+  if ((err as { type?: string })?.type === 'entity.parse.failed') {
+    res.status(400).json({ error: "So'rov ma'lumotlari noto'g'ri JSON formatda.", code: 'INVALID_JSON' });
+    return;
+  }
+  logDiagnostic('error', 'EXPRESS_API_ERROR', {
+    method: req.method,
+    path: req.path,
+    status: 500,
+    errorName: err?.name || 'Error',
+  });
+  res.status(500).json({
+    error: 'Server xatoligi yuz berdi. Keyinroq qayta urinib ko‘ring.',
+    code: 'INTERNAL_ERROR',
+  });
+});
+
 // ==================== VITE / STATIC SERVING ====================
 
 async function startServer() {
@@ -3355,11 +3505,13 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`AI PARK server running on http://localhost:${PORT}`);
+    logDiagnostic('info', 'SERVER_STARTED', { port: PORT });
   });
 }
 
-startServer().catch((err) => {
-  console.error('Server start failed:', err);
-  process.exit(1);
-});
+if (!IS_SERVERLESS) {
+  startServer().catch((err) => {
+    console.error('Server start failed:', err);
+    process.exit(1);
+  });
+}

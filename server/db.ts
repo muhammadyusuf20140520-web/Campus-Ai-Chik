@@ -77,6 +77,30 @@ function ensureDataDir() {
   }
 }
 
+export class DatabaseStorageError extends Error {
+  code: string;
+  constructor(message: string, code = 'DB_WRITE_FAILED') {
+    super(message);
+    this.name = 'DatabaseStorageError';
+    this.code = code;
+  }
+}
+
+export function getDbStorageHealth(): {
+  type: 'local_json';
+  writable: boolean;
+  errorCode?: string;
+} {
+  try {
+    ensureDataDir();
+    fs.accessSync(DATA_DIR, fs.constants.R_OK | fs.constants.W_OK);
+    return { type: 'local_json', writable: true };
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code || 'DB_UNAVAILABLE';
+    return { type: 'local_json', writable: false, errorCode: code };
+  }
+}
+
 let dbCache: DatabaseSchema | null = null;
 
 export function getDb(): DatabaseSchema {
@@ -100,11 +124,30 @@ export function getDb(): DatabaseSchema {
 }
 
 export function saveDb(nextDb: DatabaseSchema): void {
-  ensureDataDir();
-  dbCache = nextDb;
   const tmpFile = `${DB_FILE}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(tmpFile, JSON.stringify(nextDb, null, 2), 'utf8');
-  fs.renameSync(tmpFile, DB_FILE);
+  try {
+    ensureDataDir();
+    fs.writeFileSync(tmpFile, JSON.stringify(nextDb, null, 2), 'utf8');
+    fs.renameSync(tmpFile, DB_FILE);
+    // Update in-memory cache ONLY after the atomic disk write succeeds
+    dbCache = nextDb;
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {
+      // Ignore cleanup errors on read-only filesystems
+    }
+    const code = (err as NodeJS.ErrnoException)?.code || 'DB_WRITE_FAILED';
+    const isReadOnly = code === 'EROFS' || code === 'EACCES' || code === 'EPERM';
+    // Reset cache on failed write so subsequent reads reflect actual stored state
+    dbCache = null;
+    throw new DatabaseStorageError(
+      isReadOnly
+        ? "Ma'lumotlar bazasiga ulanib bo'lmadi: server fayl tizimi faqat o'qish uchun (read-only). Serverless (Vercel) muhitida doimiy tashqi ma'lumotlar bazasi (masalan PostgreSQL) talab qilinadi."
+        : "Ma'lumotlar bazasiga yozishda xatolik yuz berdi. Qayta urinib ko'ring.",
+      code,
+    );
+  }
 }
 
 export function logActivity(
