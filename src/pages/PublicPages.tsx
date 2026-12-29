@@ -26,18 +26,18 @@ export function AboutPage() {
   return (
     <div className="mx-auto max-w-7xl px-5 sm:px-8 py-16">
       <div className="max-w-3xl">
-        <p className="text-sm font-medium text-teal-300">{t('nav.about')}</p>
-        <h1 className="mt-3 font-display text-4xl sm:text-5xl font-bold text-white leading-tight">
+        <p className="text-sm font-medium theme-accent-text">{t('nav.about')}</p>
+        <h1 className="mt-3 font-display text-4xl sm:text-5xl font-bold text-gradient leading-tight">
           {t('home.ecosystemTitle')}
         </h1>
-        <p className="mt-5 text-base sm:text-lg text-slate-300 leading-relaxed">
+        <p className="mt-5 text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
           AI PARK — zamonaviy texnologiya markazlari, maktablar va akademiyalar uchun yaratilgan
           yagona boshqaruv platformasi. Bizning maqsadimiz o'quvchining o'sishini aniq raqamlar,
           ustoz va ota-ona hamkorligi orqali qo'llab-quvvatlashdir.
         </p>
       </div>
 
-      <div className="mt-12 rounded-3xl overflow-hidden border border-slate-700/50 max-h-[460px]">
+      <div className="mt-12 rounded-3xl overflow-hidden border border-slate-200/80 dark:border-white/15 max-h-[460px] shadow-2xl">
         <SafeImage
           src={ABOUT_IMAGE}
           alt="AI PARK akademiya muhiti"
@@ -47,26 +47,32 @@ export function AboutPage() {
       </div>
 
       <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="glass-panel rounded-2xl p-6">
-          <div className="font-mono text-xs text-emerald-400">01</div>
-          <h3 className="mt-2 font-display text-xl font-semibold text-white">Administrator</h3>
-          <p className="mt-2 text-sm text-slate-400 leading-relaxed">
+        <div className="glass-panel glass-panel-hover rounded-2xl p-6">
+          <div className="font-mono text-xs theme-accent-text">01</div>
+          <h3 className="mt-2 font-display text-xl font-semibold text-slate-900 dark:text-white">
+            Administrator
+          </h3>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Ustoz va o'quvchi hisoblari, ruxsatlar, kurslar, guruhlar, to'lovlar, ota-onalar
             kontaktlari va tizim faoliyati jurnalini to'liq nazorat qiladi.
           </p>
         </div>
-        <div className="glass-panel rounded-2xl p-6">
-          <div className="font-mono text-xs text-amber-400">02</div>
-          <h3 className="mt-2 font-display text-xl font-semibold text-white">Ustoz</h3>
-          <p className="mt-2 text-sm text-slate-400 leading-relaxed">
+        <div className="glass-panel glass-panel-hover rounded-2xl p-6">
+          <div className="font-mono text-xs theme-accent-text">02</div>
+          <h3 className="mt-2 font-display text-xl font-semibold text-slate-900 dark:text-white">
+            Ustoz
+          </h3>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Biriktirilgan o'quvchilar ro'yxati, dars jadvali, uyga vazifa, davomat va Dars tahlili
             orqali har bir o'quvchining natijasini muntazam baholaydi.
           </p>
         </div>
-        <div className="glass-panel rounded-2xl p-6">
-          <div className="font-mono text-xs text-teal-400">03</div>
-          <h3 className="mt-2 font-display text-xl font-semibold text-white">O'quvchi</h3>
-          <p className="mt-2 text-sm text-slate-400 leading-relaxed">
+        <div className="glass-panel glass-panel-hover rounded-2xl p-6">
+          <div className="font-mono text-xs theme-accent-text">03</div>
+          <h3 className="mt-2 font-display text-xl font-semibold text-slate-900 dark:text-white">
+            O'quvchi
+          </h3>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Shaxsiy profil, kurslar, real vaqtda yangilanadigan dars jadvali, vazifalar,
             o'zlashtirish grafiklari va oylik to'lov holatini kuzatib boradi.
           </p>
@@ -77,7 +83,7 @@ export function AboutPage() {
         <button
           type="button"
           onClick={() => navigate('student-register')}
-          className={primaryBtnCls}
+          className={`${primaryBtnCls} accent-glow`}
         >
           O'quvchi sifatida boshlash
         </button>
@@ -122,9 +128,11 @@ export function CoursesPage() {
     <div className="mx-auto max-w-7xl px-5 sm:px-8 py-16">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div>
-          <p className="text-sm font-medium text-teal-300">{t('home.tracksKicker')}</p>
-          <h1 className="mt-2 font-display text-4xl font-bold text-white">{t('nav.courses')}</h1>
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="text-sm font-medium theme-accent-text">{t('home.tracksKicker')}</p>
+          <h1 className="mt-2 font-display text-4xl font-bold text-slate-900 dark:text-white">
+            {t('nav.courses')}
+          </h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
             Barcha kurs ma'lumotlari va narxlari to'g'ridan-to'g'ri ma'lumotlar bazasidan olinadi.
           </p>
         </div>
@@ -141,16 +149,16 @@ export function CoursesPage() {
         </div>
       </div>
 
-      <div className="mt-8 flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#071210] border border-slate-800/80 w-fit">
+      <div className="mt-8 flex flex-wrap gap-1.5 p-1.5 rounded-2xl glass-panel w-fit">
         {categories.map((cat) => (
           <button
             key={cat.key}
             type="button"
             onClick={() => setCategory(cat.key)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
               category === cat.key
-                ? 'bg-emerald-600 text-white'
-                : 'text-slate-400 hover:text-white'
+                ? 'primary-gradient text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             {cat.label}
@@ -166,10 +174,10 @@ export function CoursesPage() {
             action={
               <button
                 type="button"
-                onClick={() => navigate('admin-login')}
+                onClick={() => navigate('login')}
                 className={secondaryBtnCls}
               >
-                Administrator paneliga o'tish
+                Kirish
               </button>
             }
           />
@@ -189,34 +197,34 @@ export function CoursesPage() {
                   />
                 </div>
                 <div className="p-6 flex-1 flex flex-col">
-                  <div className="text-xs text-slate-400">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
                     {getCourseCategoryLabel(course.category)} · {course.durationMonths} oy ·{' '}
                     {course.teacherName}
                   </div>
-                  <h3 className="mt-2 font-display text-xl font-semibold text-white">
+                  <h3 className="mt-2 font-display text-xl font-semibold text-slate-900 dark:text-white">
                     {course.name}
                   </h3>
-                  <p className="mt-2 text-sm text-slate-400 leading-relaxed flex-1">
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed flex-1">
                     {course.description || 'Amaliy mashg‘ulotlar va loyihalarga asoslangan zamonaviy kurs.'}
                   </p>
                   {course.objectives.length > 0 && (
-                    <ul className="mt-4 space-y-1.5 text-xs text-slate-300">
+                    <ul className="mt-4 space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
                       {course.objectives.slice(0, 3).map((obj, idx) => (
                         <li key={idx} className="flex items-start gap-2">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-3.5 h-3.5 theme-accent-text shrink-0 mt-0.5" />
                           <span>{obj}</span>
                         </li>
                       ))}
                     </ul>
                   )}
-                  <div className="mt-5 pt-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
+                  <div className="mt-5 pt-4 border-t border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs text-slate-400">Oylik to'lov</div>
-                      <div className="font-mono text-base font-semibold text-white tabular-nums">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Oylik to'lov</div>
+                      <div className="font-mono text-base font-semibold text-slate-900 dark:text-white tabular-nums">
                         {formatMoney(course.monthlyFee)}
                       </div>
                       {course.priceTotal > 0 && (
-                        <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           Jami: {formatMoney(course.priceTotal)}
                         </div>
                       )}
@@ -288,11 +296,11 @@ export function ContactPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-5 space-y-6">
           <div>
-            <p className="text-sm font-medium text-teal-300">{t('nav.contact')}</p>
-            <h1 className="mt-2 font-display text-4xl font-bold text-white">
+            <p className="text-sm font-medium theme-accent-text">{t('nav.contact')}</p>
+            <h1 className="mt-2 font-display text-4xl font-bold text-slate-900 dark:text-white">
               {t('common.sendMsg')}
             </h1>
-            <p className="mt-3 text-sm text-slate-400 leading-relaxed">
+            <p className="mt-3 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
               Xabaringiz to'g'ridan-to'g'ri AI PARK ma'muriyatining bildirishnomalar markaziga
               tushadi va tez orada siz bilan bog'lanishadi.
             </p>
@@ -300,24 +308,28 @@ export function ContactPage() {
 
           <div className="glass-panel rounded-2xl p-6 space-y-5 text-sm">
             <div className="flex items-start gap-3">
-              <MapPin className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <MapPin className="w-5 h-5 theme-accent-text shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold text-white">Manzil</div>
-                <div className="text-slate-400">Toshkent shahri, IT innovatsiyalar hududi</div>
+                <div className="font-semibold text-slate-900 dark:text-white">Manzil</div>
+                <div className="text-slate-600 dark:text-slate-400">
+                  Toshkent shahri, IT innovatsiyalar hududi
+                </div>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Phone className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <Phone className="w-5 h-5 theme-accent-text shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold text-white">Ish vaqti</div>
-                <div className="text-slate-400">Dushanba – Shanba, 09:00 – 19:00</div>
+                <div className="font-semibold text-slate-900 dark:text-white">Ish vaqti</div>
+                <div className="text-slate-600 dark:text-slate-400">
+                  Dushanba – Shanba, 09:00 – 19:00
+                </div>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Mail className="w-5 h-5 text-teal-400 shrink-0 mt-0.5" />
+              <Mail className="w-5 h-5 theme-accent-text shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold text-white">Elektron pochta</div>
-                <div className="text-slate-400">info@aipark.uz</div>
+                <div className="font-semibold text-slate-900 dark:text-white">Elektron pochta</div>
+                <div className="text-slate-600 dark:text-slate-400">info@aipark.uz</div>
               </div>
             </div>
           </div>
@@ -326,12 +338,12 @@ export function ContactPage() {
         <div className="lg:col-span-7">
           <div className="glass-panel rounded-3xl p-7 sm:p-9">
             {sent ? (
-              <div className="py-8 text-center space-y-4">
-                <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-                <h2 className="font-display text-2xl font-semibold text-white">
+              <div className="py-8 text-center space-y-4 success-bloom">
+                <CheckCircle2 className="w-12 h-12 theme-accent-text mx-auto" />
+                <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">
                   Murojaatingiz qabul qilindi
                 </h2>
-                <p className="text-sm text-slate-400 max-w-md mx-auto">
+                <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
                   Administratorimiz xabaringizni ko'rib chiqib, ko'rsatilgan telefon raqami orqali
                   siz bilan bog'lanadi.
                 </p>
@@ -345,9 +357,11 @@ export function ContactPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
-                <h2 className="font-display text-2xl font-semibold text-white">Xabar qoldirish</h2>
+                <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">
+                  Xabar qoldirish
+                </h2>
                 {error && (
-                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-sm text-rose-300">
+                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
                     {error}
                   </div>
                 )}
@@ -378,7 +392,11 @@ export function ContactPage() {
                     className={inputCls}
                   />
                 </Field>
-                <button type="submit" disabled={submitting} className={`${primaryBtnCls} w-full`}>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className={`${primaryBtnCls} accent-glow w-full`}
+                >
                   {submitting ? t('common.loading') : t('common.sendMsg')}
                 </button>
               </form>

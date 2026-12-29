@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'teacher' | 'student';
+export type UserRole = 'admin' | 'super_teacher' | 'teacher' | 'student';
 
 export type AccountStatus = 'active' | 'suspended';
 
@@ -14,7 +14,9 @@ export interface AdministratorRecord {
   username: string;
   fullName: string;
   email?: string;
-  passwordHash: string;
+  accessCodeHash: string;
+  passwordHash?: string; // legacy migration compatibility only
+  status?: AccountStatus;
   createdAt: string;
   lastLoginAt?: string;
 }
@@ -24,6 +26,7 @@ export interface PublicAdministrator {
   username: string;
   fullName: string;
   email?: string;
+  status: AccountStatus;
   createdAt: string;
   lastLoginAt?: string;
 }
@@ -35,7 +38,9 @@ export interface TeacherRecord {
   phone: string;
   specialty: string;
   bio: string;
-  passwordHash: string;
+  role: 'teacher' | 'super_teacher';
+  accessCodeHash: string;
+  passwordHash?: string; // legacy migration compatibility only
   status: AccountStatus;
   permissions: TeacherPermissions;
   createdAt: string;
@@ -50,6 +55,7 @@ export interface PublicTeacher {
   phone: string;
   specialty: string;
   bio: string;
+  role: 'teacher' | 'super_teacher';
   status: AccountStatus;
   permissions: TeacherPermissions;
   createdAt: string;
@@ -68,7 +74,8 @@ export interface StudentRecord {
   birthDay: number;
   birthDate: string; // YYYY-MM-DD
   phone: string;
-  passwordHash: string;
+  accessCodeHash: string;
+  passwordHash?: string; // legacy migration compatibility only
   status: AccountStatus;
   groupIds: string[];
   parentId?: string;
@@ -337,6 +344,18 @@ export interface StudentAlert {
   parent: ParentContactRecord | null;
 }
 
+export interface AccessCodeSummary {
+  id: string;
+  fullName: string;
+  role: UserRole;
+  status: AccountStatus;
+  identifier: string; // username / studentCode / specialty (NEVER the 6-digit code)
+  specialty?: string;
+  phone?: string;
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
 export interface DashboardSnapshot {
   user: SessionUser;
   teachers: PublicTeacher[];
@@ -353,4 +372,5 @@ export interface DashboardSnapshot {
   notifications: NotificationRecord[];
   activity_logs: ActivityLogRecord[];
   alerts: StudentAlert[];
+  access_codes?: AccessCodeSummary[];
 }

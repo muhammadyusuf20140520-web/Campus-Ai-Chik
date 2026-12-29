@@ -21,6 +21,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../../context/AppContext.tsx';
+import { useTheme } from '../../context/ThemeContext.tsx';
 import { useI18n } from '../../i18n/index.tsx';
 import { apiRequest } from '../../lib/api.ts';
 import {
@@ -81,7 +82,7 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
     setPriceTotal('0');
     setMonthlyFee('0');
     setObjectivesText('');
-    setTeacherId(user?.role === 'teacher' ? user.id : '');
+    setTeacherId(user?.role === 'teacher' || user?.role === 'super_teacher' ? user.id : '');
     setModalOpen(true);
   };
 
@@ -151,8 +152,8 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.courses')}</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.courses')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Kurs narxlari, oylik to'lovlar va o'quv dasturlari boshqaruvi.
           </p>
         </div>
@@ -187,32 +188,32 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
             const teacher = teachers.find((t) => t.id === c.teacherId);
             return (
               <div key={c.id} className="glass-panel rounded-2xl p-6 flex flex-col">
-                <div className="text-xs text-slate-400">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   {getCourseCategoryLabel(c.category)} · {c.durationMonths} oy
                 </div>
-                <h3 className="mt-2 font-display text-xl font-semibold text-white">{c.name}</h3>
-                <p className="mt-2 text-sm text-slate-400 flex-1 leading-relaxed">
+                <h3 className="mt-2 font-display text-xl font-semibold text-slate-900 dark:text-white">{c.name}</h3>
+                <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 flex-1 leading-relaxed">
                   {c.description || 'Tavsif kiritilmagan.'}
                 </p>
                 {teacher && (
-                  <div className="mt-3 text-xs text-slate-300">Ustoz: {teacher.fullName}</div>
+                  <div className="mt-3 text-xs text-slate-600 dark:text-slate-300">Ustoz: {teacher.fullName}</div>
                 )}
-                <div className="mt-4 pt-4 border-t border-slate-800/80 space-y-1 text-sm">
+                <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">{t('common.monthlyFee')}</span>
-                    <span className="font-mono text-white tabular-nums">
+                    <span className="text-slate-500 dark:text-slate-400">{t('common.monthlyFee')}</span>
+                    <span className="font-mono text-slate-900 dark:text-white tabular-nums">
                       {formatMoney(c.monthlyFee)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">{t('common.totalPrice')}</span>
-                    <span className="font-mono text-slate-300 tabular-nums">
+                    <span className="text-slate-500 dark:text-slate-400">{t('common.totalPrice')}</span>
+                    <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                       {formatMoney(c.priceTotal)}
                     </span>
                   </div>
                 </div>
                 {canManage && (
-                  <div className="mt-4 pt-3 border-t border-slate-800/60 flex items-center gap-2">
+                  <div className="mt-4 pt-3 border-t border-slate-200/80 dark:border-slate-800/60 flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => openEdit(c)}
@@ -301,7 +302,7 @@ export function CoursesSection({ canManage }: { canManage: boolean }) {
               />
             </Field>
           </div>
-          {user?.role === 'admin' && (
+          {(user?.role === 'admin' || user?.role === 'super_teacher') && (
             <Field label="Mas'ul ustoz">
               <select
                 value={teacherId}
@@ -448,8 +449,8 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.schedules')}</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.schedules')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Jadvalga kiritilgan har qanday o'zgarish o'quvchilar kabinetida darhol ko'rinadi.
           </p>
         </div>
@@ -474,7 +475,7 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
         <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-start">
-              <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
+              <thead className="border-b border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 bg-slate-900/[0.03] dark:bg-white/[0.02]">
                 <tr>
                   <th className="px-5 py-3.5 font-medium">{t('dash.groups')}</th>
                   <th className="px-5 py-3.5 font-medium">Kunlar</th>
@@ -485,25 +486,25 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                   {canManage && <th className="px-5 py-3.5 font-medium text-end">Amallar</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
                 {schedules.map((sch) => {
                   const grp = groups.find((g) => g.id === sch.groupId);
                   const crs = courses.find((c) => c.id === sch.courseId);
                   const tch = teachers.find((t) => t.id === sch.teacherId);
                   return (
-                    <tr key={sch.id} className="hover:bg-white/[0.02]">
+                    <tr key={sch.id} className="hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.02]">
                       <td className="px-5 py-4">
-                        <div className="font-semibold text-white">{grp?.name || '—'}</div>
-                        <div className="text-xs text-slate-400">{crs?.name || '—'}</div>
+                        <div className="font-semibold text-slate-900 dark:text-white">{grp?.name || '—'}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{crs?.name || '—'}</div>
                       </td>
-                      <td className="px-5 py-4 text-slate-200">{sch.days.join(', ')}</td>
-                      <td className="px-5 py-4 font-mono text-white tabular-nums whitespace-nowrap">
+                      <td className="px-5 py-4 text-slate-700 dark:text-slate-200">{sch.days.join(', ')}</td>
+                      <td className="px-5 py-4 font-mono text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                         {sch.startTime} – {sch.endTime}
-                        <div className="text-xs text-slate-400">{sch.durationMinutes} daqiqa</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{sch.durationMinutes} daqiqa</div>
                       </td>
-                      <td className="px-5 py-4 text-slate-300">
+                      <td className="px-5 py-4 text-slate-600 dark:text-slate-300">
                         <div>{sch.room}</div>
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
                           {sch.format === 'online'
                             ? 'Onlayn'
                             : sch.format === 'hybrid'
@@ -511,11 +512,11 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                               : 'Oflayn'}
                         </div>
                       </td>
-                      <td className="px-5 py-4 text-slate-300">{tch?.fullName || '—'}</td>
+                      <td className="px-5 py-4 text-slate-600 dark:text-slate-300">{tch?.fullName || '—'}</td>
                       <td className="px-5 py-4">
                         <span
                           className={`text-xs font-medium ${
-                            sch.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
+                            sch.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {sch.status === 'active' ? t('status.active') : t('status.cancelled')}
@@ -526,7 +527,7 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                           <button
                             type="button"
                             onClick={() => openEdit(sch)}
-                            className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                            className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer"
                           >
                             {t('btn.edit')}
                           </button>
@@ -535,8 +536,8 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                             onClick={() => toggleStatus(sch)}
                             className={`text-xs cursor-pointer ${
                               sch.status === 'active'
-                                ? 'text-rose-400 hover:text-rose-300'
-                                : 'text-emerald-400 hover:text-emerald-300'
+                                ? 'text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:text-rose-300'
+                                : 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300'
                             }`}
                           >
                             {sch.status === 'active' ? t('status.cancelled') : t('status.active')}
@@ -588,8 +589,8 @@ export function SchedulesSection({ canManage }: { canManage: boolean }) {
                     onClick={() => toggleDay(d)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-emerald-600 text-white border-emerald-400'
-                        : 'bg-[#050D0B] text-slate-400 border-slate-700 hover:text-white'
+                        ? 'primary-gradient text-white shadow-sm border-emerald-400'
+                        : 'bg-slate-900/[0.04] dark:bg-[#050D0B] text-slate-500 dark:text-slate-400 border-slate-300/80 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     {d}
@@ -738,8 +739,8 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.lessons')}</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.lessons')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Mavzular, uyga vazifalar, xona yoki onlayn dars ma'lumotlari va e'lonlar.
           </p>
         </div>
@@ -777,49 +778,49 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
                   : t('status.upcoming');
             const statusColor =
               lesson.status === 'completed'
-                ? 'text-emerald-400'
+                ? 'text-emerald-600 dark:text-emerald-400'
                 : lesson.status === 'cancelled'
-                  ? 'text-rose-400'
-                  : 'text-teal-400';
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-teal-600 dark:text-teal-400';
 
             return (
               <div key={lesson.id} className="glass-panel rounded-2xl p-6 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="text-xs text-slate-400 font-mono tabular-nums">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       {formatUzDate(lesson.date)} · {lesson.startTime}–{lesson.endTime} ·{' '}
                       {grp?.name || '—'} · {lesson.locationInfo}
                     </div>
-                    <h3 className="mt-1 font-display text-xl font-semibold text-white">
+                    <h3 className="mt-1 font-display text-xl font-semibold text-slate-900 dark:text-white">
                       {lesson.title}
                     </h3>
                     {lesson.topic && lesson.topic !== lesson.title && (
-                      <div className="text-sm text-emerald-300 mt-0.5">Mavzu: {lesson.topic}</div>
+                      <div className="text-sm text-emerald-700 dark:text-emerald-300 mt-0.5">Mavzu: {lesson.topic}</div>
                     )}
                   </div>
                   <span className={`text-xs font-medium ${statusColor}`}>{statusText}</span>
                 </div>
 
                 {lesson.description && (
-                  <p className="text-sm text-slate-300 leading-relaxed">{lesson.description}</p>
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{lesson.description}</p>
                 )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                   {lesson.homeworkText && (
-                    <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-4">
-                      <div className="text-xs font-medium text-amber-300">Uyga vazifa</div>
-                      <p className="mt-1 text-sm text-slate-200">{lesson.homeworkText}</p>
+                    <div className="rounded-xl bg-slate-900/[0.04] dark:bg-[#050D0B] border border-slate-200/80 dark:border-slate-800 p-4">
+                      <div className="text-xs font-medium text-amber-700 dark:text-amber-300">Uyga vazifa</div>
+                      <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">{lesson.homeworkText}</p>
                     </div>
                   )}
                   {lesson.announcement && (
-                    <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-4">
-                      <div className="text-xs font-medium text-emerald-300">Ustoz e'loni</div>
-                      <p className="mt-1 text-sm text-slate-200">{lesson.announcement}</p>
+                    <div className="rounded-xl bg-slate-900/[0.04] dark:bg-[#050D0B] border border-slate-200/80 dark:border-slate-800 p-4">
+                      <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Ustoz e'loni</div>
+                      <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">{lesson.announcement}</p>
                     </div>
                   )}
                 </div>
 
-                <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/60 text-xs text-slate-400">
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 dark:border-slate-800/60 text-xs text-slate-500 dark:text-slate-400">
                   <span>
                     Ustoz: {tch?.fullName || '—'} ·{' '}
                     {lesson.format === 'online'
@@ -834,7 +835,7 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
                         <button
                           type="button"
                           onClick={() => updateLessonStatus(lesson.id, 'completed')}
-                          className="text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                          className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer"
                         >
                           Yakunlandi deb belgilash
                         </button>
@@ -843,7 +844,7 @@ export function LessonsSection({ canManage }: { canManage: boolean }) {
                         <button
                           type="button"
                           onClick={() => updateLessonStatus(lesson.id, 'cancelled')}
-                          className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                          className="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:text-rose-300 cursor-pointer"
                         >
                           Bekor qilish
                         </button>
@@ -1046,8 +1047,8 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-white">{t('dash.attendance')}</h2>
-        <p className="text-sm text-slate-400">
+        <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.attendance')}</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
           O'quvchilarning kelgan, kelmagan va kechikkan holatlarini belgilash hamda tarix.
         </p>
       </div>
@@ -1100,9 +1101,9 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
           </div>
 
           {groupStudents.length === 0 ? (
-            <p className="text-sm text-slate-400">Bu guruhda hali o'quvchilar biriktirilmagan.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Bu guruhda hali o'quvchilar biriktirilmagan.</p>
           ) : (
-            <div className="divide-y divide-slate-800/70">
+            <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
               {groupStudents.map((s) => {
                 const st = getCurrentStatus(s.id);
                 return (
@@ -1111,8 +1112,8 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                     className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3"
                   >
                     <div>
-                      <div className="font-medium text-white">{s.fullName}</div>
-                      <div className="text-xs text-slate-400 font-mono">{s.studentCode}</div>
+                      <div className="font-medium text-slate-900 dark:text-white">{s.fullName}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">{s.studentCode}</div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {(['present', 'late', 'absent'] as AttendanceStatus[]).map((option) => {
@@ -1120,10 +1121,10 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                         const active = st === option;
                         const activeTone =
                           option === 'present'
-                            ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-200'
+                            ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-200'
                             : option === 'late'
-                              ? 'bg-amber-600/25 border-amber-500/60 text-amber-200'
-                              : 'bg-rose-600/25 border-rose-500/60 text-rose-200';
+                              ? 'bg-amber-500/20 border-amber-500/60 text-amber-800 dark:text-amber-200'
+                              : 'bg-rose-500/20 border-rose-500/60 text-rose-800 dark:text-rose-200';
                         return (
                           <button
                             key={option}
@@ -1132,7 +1133,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                               active
                                 ? activeTone
-                                : 'bg-[#050D0B] border-slate-700/70 text-slate-400 hover:text-white'
+                                : 'bg-slate-900/[0.04] dark:bg-[#050D0B] border-slate-300/80 dark:border-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                           >
                             {t(`status.${option}`)}
@@ -1146,7 +1147,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                           setDraftNotes((p) => ({ ...p, [s.id]: e.target.value }))
                         }
                         placeholder="Izoh (ixtiyoriy)"
-                        className="rounded-lg bg-[#050D0B] border border-slate-700/70 px-3 py-1.5 text-xs text-white placeholder:text-slate-500 w-44"
+                        className="rounded-lg bg-slate-900/[0.04] dark:bg-[#050D0B] border border-slate-300/80 dark:border-slate-700/70 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-500 dark:text-slate-400 w-44"
                       />
                     </div>
                   </div>
@@ -1159,17 +1160,17 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
 
       {/* Attendance History */}
       <div className="glass-panel rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800/80">
-          <h3 className="font-display text-lg font-semibold text-white">Davomat tarixi</h3>
+        <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800/80">
+          <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">Davomat tarixi</h3>
         </div>
         {attendance.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-400">
+          <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
             Hozircha davomat yozuvlari mavjud emas.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-start">
-              <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
+              <thead className="border-b border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 bg-slate-900/[0.03] dark:bg-white/[0.02]">
                 <tr>
                   <th className="px-5 py-3 font-medium">Sana</th>
                   <th className="px-5 py-3 font-medium">{t('role.student')}</th>
@@ -1178,20 +1179,20 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
                   <th className="px-5 py-3 font-medium">Izoh</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
                 {attendance.slice(0, 60).map((a) => {
                   const stu = students.find((s) => s.id === a.studentId);
                   const grp = groups.find((g) => g.id === a.groupId);
                   const meta = getAttendanceLabel(a.status);
                   return (
-                    <tr key={a.id} className="hover:bg-white/[0.02]">
-                      <td className="px-5 py-3 font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                    <tr key={a.id} className="hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.02]">
+                      <td className="px-5 py-3 font-mono text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {formatUzDate(a.date)}
                       </td>
-                      <td className="px-5 py-3 text-white font-medium">{stu?.fullName || '—'}</td>
-                      <td className="px-5 py-3 text-slate-400">{grp?.name || '—'}</td>
+                      <td className="px-5 py-3 text-slate-900 dark:text-white font-medium">{stu?.fullName || '—'}</td>
+                      <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{grp?.name || '—'}</td>
                       <td className={`px-5 py-3 font-medium ${meta.colorClass}`}>{t(`status.${a.status}`)}</td>
-                      <td className="px-5 py-3 text-slate-400">{a.note || '—'}</td>
+                      <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{a.note || '—'}</td>
                     </tr>
                   );
                 })}
@@ -1208,6 +1209,7 @@ export function AttendanceSection({ canManage }: { canManage: boolean }) {
 
 export function AnalysisSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, showToast } = useApp();
+  const { theme, isLight } = useTheme();
   const { t } = useI18n();
   const groups = snapshot?.groups || [];
   const students = snapshot?.students || [];
@@ -1319,8 +1321,8 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.analysis')}</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.analysis')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Har bir o'quvchining o'zlashtirishi, uyga vazifalari, faolligi va test natijalari
             tahlili.
           </p>
@@ -1358,9 +1360,9 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                 </Field>
               </div>
               {attRate !== null && (
-                <div className="text-sm text-slate-300">
+                <div className="text-sm text-slate-600 dark:text-slate-300">
                   Davomat ko'rsatkichi:{' '}
-                  <span className="font-mono font-semibold text-white tabular-nums">
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                     {attRate}%
                   </span>
                 </div>
@@ -1368,29 +1370,32 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
             </div>
 
             {chartData.length === 0 ? (
-              <div className="py-10 text-center text-sm text-slate-400">
+              <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                 Bu o'quvchi uchun hali dars tahlili kiritilmagan.
               </div>
             ) : (
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                    <XAxis dataKey="date" stroke="#94A3B8" fontSize={12} />
-                    <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={12} />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke={isLight ? 'rgba(15,23,42,0.10)' : 'rgba(148,163,184,0.14)'}
+                    />
+                    <XAxis dataKey="date" stroke={theme.textMuted} fontSize={12} />
+                    <YAxis domain={[0, 100]} stroke={theme.textMuted} fontSize={12} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#071210',
-                        border: '1px solid rgba(148,163,184,0.2)',
+                        backgroundColor: isLight ? '#FFFFFF' : theme.bgElevated,
+                        border: `1px solid ${theme.surfaceBorderStrong}`,
                         borderRadius: '12px',
-                        color: '#F8FAFC',
+                        color: theme.textPrimary,
                       }}
                     />
                     <Legend />
                     <Line
                       type="monotone"
                       dataKey="O'zlashtirish"
-                      stroke="#10B981"
+                      stroke={theme.accent1}
                       strokeWidth={2.5}
                       dot={{ r: 3 }}
                     />
@@ -1404,7 +1409,7 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                     <Line
                       type="monotone"
                       dataKey="Test"
-                      stroke="#10B981"
+                      stroke={theme.accent2}
                       strokeWidth={2}
                       dot={{ r: 3 }}
                     />
@@ -1421,7 +1426,7 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
               .map((item) => (
                 <div key={item.id} className="glass-panel rounded-2xl p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs text-slate-400 font-mono tabular-nums">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       {formatUzDate(item.date)} ·{' '}
                       {item.reportPeriod === 'weekly'
                         ? 'Haftalik hisobot'
@@ -1432,35 +1437,35 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                     <div>
-                      <div className="text-xs text-slate-400">O'zlashtirish</div>
-                      <div className="font-mono text-xl font-semibold text-emerald-400 tabular-nums">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">O'zlashtirish</div>
+                      <div className="font-mono text-xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
                         {item.learningProgress}%
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-400">Uyga vazifa</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Uyga vazifa</div>
                       <div className="font-mono text-xl font-semibold text-amber-400 tabular-nums">
                         {item.homeworkCompletion}%
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-400">Dars faolligi</div>
-                      <div className="font-mono text-xl font-semibold text-teal-400 tabular-nums">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Dars faolligi</div>
+                      <div className="font-mono text-xl font-semibold text-teal-600 dark:text-teal-400 tabular-nums">
                         {item.participation}%
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-400">Test natijasi</div>
-                      <div className="font-mono text-xl font-semibold text-emerald-400 tabular-nums">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Test natijasi</div>
+                      <div className="font-mono text-xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
                         {item.testScore}%
                       </div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-2 border-t border-slate-800/70">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-2 border-t border-slate-200/80 dark:border-slate-800/70">
                     {item.strengths && (
                       <div>
-                        <div className="text-xs font-medium text-emerald-400">Kuchli tomonlar</div>
-                        <p className="mt-1 text-slate-300">{item.strengths}</p>
+                        <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Kuchli tomonlar</div>
+                        <p className="mt-1 text-slate-600 dark:text-slate-300">{item.strengths}</p>
                       </div>
                     )}
                     {item.improvements && (
@@ -1468,19 +1473,19 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
                         <div className="text-xs font-medium text-amber-400">
                           Rivojlantirish kerak
                         </div>
-                        <p className="mt-1 text-slate-300">{item.improvements}</p>
+                        <p className="mt-1 text-slate-600 dark:text-slate-300">{item.improvements}</p>
                       </div>
                     )}
                     {item.comment && (
                       <div>
-                        <div className="text-xs font-medium text-slate-400">Ustoz izohi</div>
-                        <p className="mt-1 text-slate-300">{item.comment}</p>
+                        <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Ustoz izohi</div>
+                        <p className="mt-1 text-slate-600 dark:text-slate-300">{item.comment}</p>
                       </div>
                     )}
                     {item.recommendation && (
                       <div>
-                        <div className="text-xs font-medium text-emerald-400">Shaxsiy tavsiya</div>
-                        <p className="mt-1 text-slate-300">{item.recommendation}</p>
+                        <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Shaxsiy tavsiya</div>
+                        <p className="mt-1 text-slate-600 dark:text-slate-300">{item.recommendation}</p>
                       </div>
                     )}
                   </div>
@@ -1640,6 +1645,7 @@ export function AnalysisSection({ canManage }: { canManage: boolean }) {
 
 export function PaymentsSection({ canManage }: { canManage: boolean }) {
   const { snapshot, token, refreshDashboard, showToast } = useApp();
+  const { theme, isLight } = useTheme();
   const { t } = useI18n();
   const payments = snapshot?.payments || [];
   const students = snapshot?.students || [];
@@ -1727,8 +1733,8 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.payments')}</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.payments')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Oylik to'lov miqdori, muddati va to'lov holatlari (o'quvchilar o'zgartira olmaydi).
           </p>
         </div>
@@ -1742,19 +1748,19 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="glass-panel rounded-2xl p-5">
-          <div className="text-xs text-slate-400">Jami hisoblangan</div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold text-white tabular-nums">
+          <div className="text-xs text-slate-500 dark:text-slate-400">Jami hisoblangan</div>
+          <div className="mt-1.5 font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums">
             {formatMoney(totalDue)}
           </div>
         </div>
         <div className="glass-panel rounded-2xl p-5">
-          <div className="text-xs text-slate-400">To'langan</div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
+          <div className="text-xs text-slate-500 dark:text-slate-400">To'langan</div>
+          <div className="mt-1.5 font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
             {formatMoney(totalPaid)}
           </div>
         </div>
         <div className="glass-panel rounded-2xl p-5">
-          <div className="text-xs text-slate-400">Qoldiq qarzdorlik</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">Qoldiq qarzdorlik</div>
           <div className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
             {formatMoney(balance)}
           </div>
@@ -1765,19 +1771,22 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
         <div className="glass-panel rounded-2xl p-6 h-60">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={statusChartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-              <XAxis dataKey="name" stroke="#94A3B8" fontSize={12} />
-              <YAxis stroke="#94A3B8" fontSize={12} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke={isLight ? 'rgba(15,23,42,0.10)' : 'rgba(148,163,184,0.14)'}
+              />
+              <XAxis dataKey="name" stroke={theme.textMuted} fontSize={12} />
+              <YAxis stroke={theme.textMuted} fontSize={12} />
               <Tooltip
                 formatter={(val) => formatMoney(Number(val))}
                 contentStyle={{
-                  backgroundColor: '#071210',
-                  border: '1px solid rgba(148,163,184,0.2)',
+                  backgroundColor: isLight ? '#FFFFFF' : theme.bgElevated,
+                  border: `1px solid ${theme.surfaceBorderStrong}`,
                   borderRadius: '12px',
-                  color: '#F8FAFC',
+                  color: theme.textPrimary,
                 }}
               />
-              <Bar dataKey="summa" fill="#10B981" radius={[8, 8, 0, 0]} />
+              <Bar dataKey="summa" fill={theme.accent1} radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -1792,7 +1801,7 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
         <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-start">
-              <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
+              <thead className="border-b border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 bg-slate-900/[0.03] dark:bg-white/[0.02]">
                 <tr>
                   <th className="px-5 py-3.5 font-medium">Oy</th>
                   <th className="px-5 py-3.5 font-medium">{t('role.student')}</th>
@@ -1804,25 +1813,25 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
                   {canManage && <th className="px-5 py-3.5 font-medium text-end">Amal</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
                 {payments.map((p) => {
                   const stu = students.find((s) => s.id === p.studentId);
                   const crs = courses.find((c) => c.id === p.courseId);
                   const meta = getPaymentStatusLabel(p.status);
                   return (
-                    <tr key={p.id} className="hover:bg-white/[0.02]">
-                      <td className="px-5 py-3.5 font-mono text-white tabular-nums">
+                    <tr key={p.id} className="hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.02]">
+                      <td className="px-5 py-3.5 font-mono text-slate-900 dark:text-white tabular-nums">
                         {p.monthLabel}
                       </td>
-                      <td className="px-5 py-3.5 text-white">{stu?.fullName || '—'}</td>
-                      <td className="px-5 py-3.5 text-slate-400">{crs?.name || '—'}</td>
-                      <td className="px-5 py-3.5 font-mono text-end text-slate-200 tabular-nums whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-slate-900 dark:text-white">{stu?.fullName || '—'}</td>
+                      <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{crs?.name || '—'}</td>
+                      <td className="px-5 py-3.5 font-mono text-end text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
                         {formatMoney(p.amountDue)}
                       </td>
-                      <td className="px-5 py-3.5 font-mono text-end text-emerald-400 tabular-nums whitespace-nowrap">
+                      <td className="px-5 py-3.5 font-mono text-end text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                         {formatMoney(p.amountPaid)}
                       </td>
-                      <td className="px-5 py-3.5 font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                      <td className="px-5 py-3.5 font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                         {formatUzDate(p.dueDate)}
                       </td>
                       <td className={`px-5 py-3.5 font-medium ${meta.colorClass}`}>{t(`status.${p.status}`)}</td>
@@ -1831,7 +1840,7 @@ export function PaymentsSection({ canManage }: { canManage: boolean }) {
                           <button
                             type="button"
                             onClick={() => openEdit(p)}
-                            className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                            className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer"
                           >
                             {t('btn.edit')}
                           </button>
@@ -2027,8 +2036,8 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-white">{t('dash.notifications')}</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.notifications')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Jadval o'zgarishlari, uyga vazifalar, to'lov eslatmalari va muhim e'lonlar.
           </p>
         </div>
@@ -2074,24 +2083,24 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
                   !isRead ? 'border-emerald-400/40 bg-emerald-950/25' : ''
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <span>
                     {getNotificationTypeLabel(n.type)} · {n.senderName}
-                    {!isRead && <span className="ms-2 text-emerald-400 font-medium">{t('common.newBadge')}</span>}
+                    {!isRead && <span className="ms-2 text-emerald-600 dark:text-emerald-400 font-medium">{t('common.newBadge')}</span>}
                   </span>
                   <span className="font-mono tabular-nums">{formatUzDateTime(n.createdAt)}</span>
                 </div>
-                <h3 className="mt-1.5 font-display text-base font-semibold text-white">
+                <h3 className="mt-1.5 font-display text-base font-semibold text-slate-900 dark:text-white">
                   {n.title}
                 </h3>
-                <p className="mt-1 text-sm text-slate-300 leading-relaxed">{n.message}</p>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{n.message}</p>
                 {n.meta?.senderPhone && (
-                  <div className="mt-2 text-xs font-mono text-emerald-300">
+                  <div className="mt-2 text-xs font-mono text-emerald-700 dark:text-emerald-300">
                     Telefon: {n.meta.senderPhone}
                   </div>
                 )}
                 {n.meta?.parentPhone && (
-                  <div className="mt-2 text-xs font-mono text-amber-300">
+                  <div className="mt-2 text-xs font-mono text-amber-700 dark:text-amber-300">
                     Ota-ona telefoni: {n.meta.parentPhone}
                     {n.meta.followUpNote && ` · Qayd: ${n.meta.followUpNote}`}
                   </div>
@@ -2104,7 +2113,7 @@ export function NotificationsSection({ canSend }: { canSend: boolean }) {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="E'lon yoki xabar yuborish">
         <form onSubmit={handleSend} className="space-y-4">
-          {user?.role === 'admin' ? (
+          {user?.role === 'admin' || user?.role === 'super_teacher' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Kimga">
                 <select

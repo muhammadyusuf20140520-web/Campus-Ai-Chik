@@ -47,14 +47,14 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={t('lang.select')}
-        className="inline-flex items-center gap-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-emerald-900/60 hover:border-emerald-400/50 px-3 py-2 text-xs font-medium text-slate-200 hover:text-white transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.05] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.1] border border-slate-300/70 dark:border-white/15 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
       >
-        <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
+        <Globe className="w-4 h-4 theme-accent-text shrink-0" />
         <span className={compact ? 'hidden sm:inline max-w-[100px] truncate' : 'max-w-[130px] truncate'}>
           {languageMeta.nativeName}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 shrink-0 ${
+          className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-150 shrink-0 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -64,9 +64,9 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         <div
           role="listbox"
           aria-label={t('lang.select')}
-          className="dropdown-enter absolute end-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#06110E]/95 backdrop-blur-2xl border border-emerald-800/60 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] z-50 overflow-hidden"
+          className="dropdown-enter absolute end-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl theme-modal border backdrop-blur-2xl z-50 overflow-hidden"
         >
-          <div className="p-3 border-b border-emerald-950/80">
+          <div className="p-3 border-b border-slate-200/80 dark:border-white/10">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -75,10 +75,10 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('lang.search')}
-                className="w-full rounded-xl bg-[#040908] border border-emerald-900/60 ps-9 pe-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20"
+                className="w-full rounded-xl theme-input border ps-9 pe-3 py-2 text-xs focus:outline-none"
               />
             </div>
-            <div className="mt-2 px-1 flex items-center justify-between text-[11px] text-slate-500">
+            <div className="mt-2 px-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
               <span>{languages.length}</span>
               <span className="font-mono">{languageMeta.code}</span>
             </div>
@@ -86,7 +86,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
 
           <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
             {filtered.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-slate-400">
+              <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                 {t('lang.empty')}
               </div>
             ) : (
@@ -106,18 +106,18 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
                     }}
                     className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-start transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-gradient-to-r from-emerald-500/22 to-amber-500/18 text-white border border-emerald-400/35'
-                        : 'text-slate-300 hover:bg-white/[0.06] hover:text-white border border-transparent'
+                        ? 'theme-nav-active border font-semibold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white border border-transparent'
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-medium truncate">{item.nativeName}</div>
-                      <div className="text-[11px] text-slate-500 truncate">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {item.englishName}
                         {item.dir === 'rtl' ? ' · RTL' : ''}
                       </div>
                     </div>
-                    {selected && <Check className="w-4 h-4 text-amber-400 shrink-0" />}
+                    {selected && <Check className="w-4 h-4 theme-accent-text shrink-0" />}
                   </button>
                 );
               })

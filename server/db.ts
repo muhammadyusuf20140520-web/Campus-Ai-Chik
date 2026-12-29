@@ -25,6 +25,34 @@ function createEmptyDb(): DatabaseSchema {
   };
 }
 
+function migrateDb(raw: Partial<DatabaseSchema>): DatabaseSchema {
+  const base = createEmptyDb();
+  const db: DatabaseSchema = {
+    ...base,
+    ...raw,
+  };
+
+  // Non-destructive migration for existing records: preserve every record and add required fields
+  db.administrators = (db.administrators || []).map((a) => ({
+    ...a,
+    accessCodeHash: a.accessCodeHash || '',
+    status: a.status || 'active',
+  }));
+
+  db.teachers = (db.teachers || []).map((t) => ({
+    ...t,
+    role: t.role === 'super_teacher' ? 'super_teacher' : 'teacher',
+    accessCodeHash: t.accessCodeHash || '',
+  }));
+
+  db.students = (db.students || []).map((s) => ({
+    ...s,
+    accessCodeHash: s.accessCodeHash || '',
+  }));
+
+  return db;
+}
+
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -44,10 +72,7 @@ export function getDb(): DatabaseSchema {
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
-    dbCache = {
-      ...createEmptyDb(),
-      ...parsed,
-    };
+    dbCache = migrateDb(parsed);
     return dbCache;
   } catch {
     dbCache = createEmptyDb();

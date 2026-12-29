@@ -7,6 +7,7 @@ export type AppPage =
   | 'about'
   | 'courses'
   | 'contact'
+  | 'login'
   | 'teacher-login'
   | 'student-register'
   | 'admin-login'
@@ -122,6 +123,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [showToast]);
 
   const setSession = useCallback((nextToken: string, nextUser: SessionUser) => {
+    tokenRef.current = nextToken;
     setToken(nextToken);
     setUser(nextUser);
     setPage('dashboard');

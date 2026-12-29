@@ -12,6 +12,7 @@ import {
   Phone,
   Search,
   Send,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
@@ -19,6 +20,7 @@ import { useI18n } from '../i18n/index.tsx';
 import { apiRequest } from '../lib/api.ts';
 import { formatUzDate, formatUzDateTime } from '../lib/format.ts';
 import type { PublicStudent, StudentAlert } from '../shared/types.ts';
+import { TeacherManagementSection } from '../components/TeacherManagementSection.tsx';
 import { DashboardShell, type SidebarNavItem } from '../components/dashboard/DashboardShell.tsx';
 import {
   AnalysisSection,
@@ -59,8 +61,10 @@ export function TeacherDashboard() {
     canManagePayments: false,
   };
 
+  const isSuperTeacher = user?.role === 'super_teacher';
   const students = snapshot?.students || [];
   const parents = snapshot?.parents || [];
+  const teachers = snapshot?.teachers || [];
   const groups = snapshot?.groups || [];
   const lessons = snapshot?.lessons || [];
   const alerts = snapshot?.alerts || [];
@@ -69,7 +73,10 @@ export function TeacherDashboard() {
 
   const navItems: SidebarNavItem[] = [
     { key: 'overview', label: t('dash.overview'), icon: LayoutDashboard },
-    { key: 'students', label: t('dash.myStudents'), icon: GraduationCap, badge: students.length },
+    ...(isSuperTeacher
+      ? [{ key: 'teachers', label: 'Ustozlar boshqaruvi', icon: UserCheck, badge: teachers.length }]
+      : []),
+    { key: 'students', label: isSuperTeacher ? "O'quvchilar" : t('dash.myStudents'), icon: GraduationCap, badge: students.length },
     { key: 'courses', label: t('dash.courses'), icon: BookOpen },
     { key: 'schedules', label: t('dash.schedules'), icon: Calendar },
     { key: 'lessons', label: t('dash.lessons'), icon: ClipboardCheck },
@@ -129,7 +136,7 @@ export function TeacherDashboard() {
 
   return (
     <DashboardShell
-      roleTitle={t('role.teacher')}
+      roleTitle={isSuperTeacher ? 'Kursning katta ustozi' : t('role.teacher')}
       items={navItems}
       activeKey={section}
       onSelect={setSection}
@@ -145,26 +152,26 @@ export function TeacherDashboard() {
 
           {alerts.length > 0 && (
             <div className="glass-panel rounded-2xl p-6 space-y-4 border-amber-500/30">
-              <div className="flex items-center gap-2.5 text-amber-300">
+              <div className="flex items-center gap-2.5 text-amber-700 dark:text-amber-300">
                 <AlertTriangle className="w-5 h-5" />
-                <h3 className="font-display text-lg font-semibold text-white">
+                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   E'tibor talab qiluvchi o'quvchilar ({alerts.length})
                 </h3>
               </div>
-              <div className="divide-y divide-slate-800/70">
+              <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
                 {alerts.map((alert) => (
                   <div
                     key={`${alert.studentId}-${alert.groupId}`}
                     className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div>
-                      <div className="font-semibold text-white">
+                      <div className="font-semibold text-slate-900 dark:text-white">
                         {alert.studentName}{' '}
-                        <span className="text-xs font-normal text-slate-400">
+                        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
                           · {alert.groupName}
                         </span>
                       </div>
-                      <div className="text-xs text-amber-200/90 mt-0.5">{alert.reason}</div>
+                      <div className="text-xs text-amber-900 dark:text-amber-200/90 mt-0.5">{alert.reason}</div>
                     </div>
                     <button
                       type="button"
@@ -181,7 +188,7 @@ export function TeacherDashboard() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="glass-panel rounded-2xl p-6 space-y-3">
-              <h3 className="font-display text-lg font-semibold text-white">Tezkor amallar</h3>
+              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">Tezkor amallar</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
@@ -211,12 +218,22 @@ export function TeacherDashboard() {
                 >
                   Jadvalni ko'rish
                 </button>
+                {isSuperTeacher && (
+                  <button
+                    type="button"
+                    onClick={() => setSection('teachers')}
+                    className={`${secondaryBtnCls} sm:col-span-2`}
+                  >
+                    <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    Ustozlar boshqaruvi
+                  </button>
+                )}
               </div>
             </div>
 
             <div className="glass-panel rounded-2xl p-6 space-y-2">
-              <h3 className="font-display text-lg font-semibold text-white">Berilgan ruxsatlar</h3>
-              <div className="text-sm text-slate-300 space-y-1.5 pt-1">
+              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">Berilgan ruxsatlar</h3>
+              <div className="text-sm text-slate-600 dark:text-slate-300 space-y-1.5 pt-1">
                 <div>Dars jadvalini boshqarish: {perms.canManageSchedules ? 'Ha' : "Yo'q"}</div>
                 <div>Kurslarni boshqarish: {perms.canManageCourses ? 'Ha' : "Yo'q"}</div>
                 <div>Ota-onalar kontaktini ko'rish: {perms.canViewParents ? 'Ha' : "Yo'q"}</div>
@@ -227,12 +244,14 @@ export function TeacherDashboard() {
         </div>
       )}
 
+      {isSuperTeacher && section === 'teachers' && <TeacherManagementSection isAdmin={false} />}
+
       {section === 'students' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.myStudents')}</h2>
+            <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.myStudents')}</h2>
             <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
@@ -259,14 +278,14 @@ export function TeacherDashboard() {
                     onClick={() => setSelectedStudent(s)}
                     className="text-start glass-panel glass-panel-hover rounded-2xl p-5 cursor-pointer space-y-2"
                   >
-                    <div className="font-mono text-xs text-emerald-300 tabular-nums">
+                    <div className="font-mono text-xs text-emerald-700 dark:text-emerald-300 tabular-nums">
                       {s.studentCode}
                     </div>
-                    <div className="font-display text-lg font-semibold text-white">
+                    <div className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                       {s.fullName}
                     </div>
-                    <div className="text-xs text-slate-400 font-mono">{s.phone}</div>
-                    <div className="text-xs text-slate-300">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">{s.phone}</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300">
                       Guruh: {studentGroups.map((g) => g.name).join(', ') || '—'}
                     </div>
                   </button>
@@ -283,21 +302,21 @@ export function TeacherDashboard() {
       {section === 'attendance' && <AttendanceSection canManage />}
       {section === 'analysis' && <AnalysisSection canManage />}
       {section === 'payments' && <PaymentsSection canManage={perms.canManagePayments} />}
-      {section === 'notifications' && <NotificationsSection canSend={groups.length > 0} />}
+      {section === 'notifications' && <NotificationsSection canSend={isSuperTeacher || groups.length > 0} />}
 
       {section === 'parents' && (
         <div className="space-y-6">
           <div>
-            <h2 className="font-display text-2xl font-semibold text-white">
+            <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">
               {t('dash.parents')}
             </h2>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               Hurmatli va konstruktiv tarzda ota-onalar bilan bog'lanish va qaydlarni saqlash.
             </p>
           </div>
 
           {!perms.canViewParents && (
-            <div className="glass-panel rounded-2xl p-5 text-sm text-amber-200 border-amber-500/30">
+            <div className="glass-panel rounded-2xl p-5 text-sm text-amber-900 dark:text-amber-200 border-amber-500/30">
               Ota-onalarning telefon raqamlarini ko'rish uchun administrator ruxsati talab qilinadi.
               Ruxsat berilishi bilan raqamlar shu yerda ko'rinadi.
             </div>
@@ -316,13 +335,13 @@ export function TeacherDashboard() {
                   className="glass-panel rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
                   <div className="space-y-1">
-                    <div className="font-display text-lg font-semibold text-white">
+                    <div className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                       {alert.studentName}{' '}
-                      <span className="text-xs font-normal text-slate-400">· {alert.groupName}</span>
+                      <span className="text-xs font-normal text-slate-500 dark:text-slate-400">· {alert.groupName}</span>
                     </div>
-                    <div className="text-sm text-amber-300">{alert.reason}</div>
+                    <div className="text-sm text-amber-700 dark:text-amber-300">{alert.reason}</div>
                     {perms.canViewParents && (
-                      <div className="text-xs text-slate-300 font-mono pt-1">
+                      <div className="text-xs text-slate-600 dark:text-slate-300 font-mono pt-1">
                         {alert.parent
                           ? `Ota-ona: ${alert.parent.fullName} (${alert.parent.relationship}) · ${alert.parent.phone}`
                           : "Ota-ona telefon raqami hali admin tomonidan kiritilmagan."}
@@ -346,19 +365,19 @@ export function TeacherDashboard() {
 
           {parentContactLogs.length > 0 && (
             <div className="glass-panel rounded-2xl p-6 space-y-4">
-              <h3 className="font-display text-lg font-semibold text-white">
+              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                 Bog'lanish qaydlari tarixi
               </h3>
-              <div className="divide-y divide-slate-800/70">
+              <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
                 {parentContactLogs.map((log) => (
                   <div key={log.id} className="py-3 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                      <span className="font-medium text-white">{log.title}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-medium text-slate-900 dark:text-white">{log.title}</span>
                       <span className="font-mono">{formatUzDateTime(log.createdAt)}</span>
                     </div>
-                    <p className="text-sm text-slate-300">{log.message}</p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">{log.message}</p>
                     {log.meta?.followUpNote && (
-                      <div className="text-xs text-emerald-300">
+                      <div className="text-xs text-emerald-700 dark:text-emerald-300">
                         Kuzatuv izohi: {log.meta.followUpNote}
                       </div>
                     )}
@@ -381,34 +400,34 @@ export function TeacherDashboard() {
           <div className="space-y-4 text-sm">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <div className="text-xs text-slate-400">Telefon raqami</div>
-                <div className="font-mono text-white mt-0.5">{selectedStudent.phone}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Telefon raqami</div>
+                <div className="font-mono text-slate-900 dark:text-white mt-0.5">{selectedStudent.phone}</div>
               </div>
               <div>
-                <div className="text-xs text-slate-400">Tug'ilgan sana</div>
-                <div className="font-mono text-white mt-0.5">
+                <div className="text-xs text-slate-500 dark:text-slate-400">Tug'ilgan sana</div>
+                <div className="font-mono text-slate-900 dark:text-white mt-0.5">
                   {formatUzDate(selectedStudent.birthDate)}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-400">Ro'yxatdan o'tgan</div>
-                <div className="font-mono text-slate-300 mt-0.5">
+                <div className="text-xs text-slate-500 dark:text-slate-400">Ro'yxatdan o'tgan</div>
+                <div className="font-mono text-slate-600 dark:text-slate-300 mt-0.5">
                   {formatUzDate(selectedStudent.createdAt)}
                 </div>
               </div>
             </div>
             {perms.canViewParents && (
-              <div className="pt-4 border-t border-slate-800/80">
-                <div className="text-xs text-slate-400">Ota-ona aloqa ma'lumoti</div>
+              <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800/80">
+                <div className="text-xs text-slate-500 dark:text-slate-400">Ota-ona aloqa ma'lumoti</div>
                 {(() => {
                   const p = parents.find((item) => item.studentId === selectedStudent.id);
                   return p ? (
-                    <div className="mt-1 text-slate-200">
+                    <div className="mt-1 text-slate-700 dark:text-slate-200">
                       {p.fullName} ({p.relationship}) ·{' '}
-                      <span className="font-mono text-emerald-300">{p.phone}</span>
+                      <span className="font-mono text-emerald-700 dark:text-emerald-300">{p.phone}</span>
                     </div>
                   ) : (
-                    <div className="mt-1 text-slate-500">Kiritilmagan</div>
+                    <div className="mt-1 text-slate-500 dark:text-slate-400">Kiritilmagan</div>
                   );
                 })()}
               </div>
@@ -426,9 +445,9 @@ export function TeacherDashboard() {
       >
         <form onSubmit={submitParentContact} className="space-y-4">
           {contactAlert?.parent && (
-            <div className="rounded-xl bg-[#050D0B] border border-slate-800 p-3 text-sm">
-              <span className="text-slate-400">Ruxsat etilgan telefon: </span>
-              <span className="font-mono text-emerald-300">{contactAlert.parent.phone}</span>
+            <div className="rounded-xl bg-slate-900/[0.04] dark:bg-[#050D0B] border border-slate-200/80 dark:border-slate-800 p-3 text-sm">
+              <span className="text-slate-500 dark:text-slate-400">Ruxsat etilgan telefon: </span>
+              <span className="font-mono text-emerald-700 dark:text-emerald-300">{contactAlert.parent.phone}</span>
             </div>
           )}
           <Field label="Xabar matni (hurmatli va konstruktiv)" required>

@@ -4,11 +4,16 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createServer as createViteServer } from 'vite';
 import {
+  checkLoginRateLimit,
   generateId,
-  hashPassword,
+  generateRandomSixDigitCode,
+  hashAccessCode,
+  isValidSixDigitCode,
+  recordLoginFailure,
+  recordLoginSuccess,
   signToken,
+  verifyAccessCode,
   verifyEnvPasscode,
-  verifyPassword,
   verifyToken,
   verifyTokenVersion,
 } from './server/auth.ts';
@@ -26,6 +31,7 @@ import {
   timeToMinutes,
 } from './server/validation.ts';
 import type {
+  AccessCodeSummary,
   AttendanceRecord,
   AttendanceStatus,
   CourseRecord,
@@ -82,6 +88,7 @@ function broadcastChange(scopes: string[], targetUserIds?: string[]) {
     if (
       !targetUserIds ||
       client.role === 'admin' ||
+      client.role === 'super_teacher' ||
       targetUserIds.includes(client.userId)
     ) {
       try {
@@ -94,8 +101,11 @@ function broadcastChange(scopes: string[], targetUserIds?: string[]) {
 }
 
 function getTeacherPublic(t: TeacherRecord): PublicTeacher {
-  const { passwordHash: _ignored, ...rest } = t;
-  return rest;
+  const { passwordHash: _p, accessCodeHash: _a, ...rest } = t;
+  return {
+    ...rest,
+    role: t.role === 'super_teacher' ? 'super_teacher' : 'teacher',
+  };
 }
 
 function getStudentPublic(s: {
@@ -136,8 +146,155 @@ function getStudentPublic(s: {
   };
 }
 
-function getEnvAdminPasscode(): string {
-  return process.env.ADMIN_PASSCODE?.trim() || '';
+function getEnvAdminAccessCode(): string {
+  const primary = process.env.ADMIN_ACCESS_CODE?.trim() || '';
+  if (isValidSixDigitCode(primary)) return primary;
+  const legacy = process.env.ADMIN_PASSCODE?.trim() || '';
+  if (isValidSixDigitCode(legacy)) return legacy;
+  return '';
+}
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function generateTeacherUsername(db: ReturnType<typeof getDb>, fullName: string): string {
+  const slug = fullName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 20) || 'ustoz';
+  let candidate = slug;
+  let n = 1;
+  while (db.teachers.some((t) => t.username === candidate)) {
+    candidate = `${slug}_${n}`;
+    n += 1;
+  }
+  return candidate;
+}
+
+async function isAccessCodeInUse(
+  db: ReturnType<typeof getDb>,
+  code: string,
+  excludeUserId?: string,
+): Promise<boolean> {
+  const envCode = getEnvAdminAccessCode();
+  if (envCode && excludeUserId !== 'env_admin' && verifyEnvPasscode(code, envCode)) {
+    return true;
+  }
+  for (const admin of db.administrators) {
+    if (admin.id === excludeUserId) continue;
+    if (admin.accessCodeHash && (await verifyAccessCode(code, admin.accessCodeHash))) {
+      return true;
+    }
+  }
+  for (const teacher of db.teachers) {
+    if (teacher.id === excludeUserId) continue;
+    if (teacher.accessCodeHash && (await verifyAccessCode(code, teacher.accessCodeHash))) {
+      return true;
+    }
+  }
+  for (const student of db.students) {
+    if (student.id === excludeUserId) continue;
+    if (student.accessCodeHash && (await verifyAccessCode(code, student.accessCodeHash))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function generateUniqueAccessCode(db: ReturnType<typeof getDb>): Promise<string> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const candidate = generateRandomSixDigitCode();
+    if (!(await isAccessCodeInUse(db, candidate))) {
+      return candidate;
+    }
+  }
+  throw new Error("Unikal 6 xonali kirish kodi yaratib bo'lmadi. Qayta urinib ko'ring.");
+}
+
+function buildAccessCodeSummaries(
+  db: ReturnType<typeof getDb>,
+  requesterRole: UserRole,
+): AccessCodeSummary[] {
+  const items: AccessCodeSummary[] = [];
+  if (requesterRole === 'admin') {
+    if (getEnvAdminAccessCode()) {
+      items.push({
+        id: 'env_admin',
+        fullName: 'Bosh Administrator (Server)',
+        role: 'admin',
+        status: 'active',
+        identifier: 'ADMIN_ACCESS_CODE',
+        createdAt: new Date().toISOString(),
+      });
+    }
+    for (const a of db.administrators) {
+      items.push({
+        id: a.id,
+        fullName: a.fullName,
+        role: 'admin',
+        status: a.status || 'active',
+        identifier: `@${a.username}`,
+        createdAt: a.createdAt,
+        lastLoginAt: a.lastLoginAt,
+      });
+    }
+    for (const t of db.teachers) {
+      items.push({
+        id: t.id,
+        fullName: t.fullName,
+        role: t.role === 'super_teacher' ? 'super_teacher' : 'teacher',
+        status: t.status,
+        identifier: t.specialty,
+        specialty: t.specialty,
+        phone: t.phone,
+        createdAt: t.createdAt,
+        lastLoginAt: t.lastLoginAt,
+      });
+    }
+    for (const s of db.students) {
+      items.push({
+        id: s.id,
+        fullName: s.fullName,
+        role: 'student',
+        status: s.status,
+        identifier: s.studentCode,
+        phone: s.phone,
+        createdAt: s.createdAt,
+        lastLoginAt: s.lastLoginAt,
+      });
+    }
+  } else if (requesterRole === 'super_teacher') {
+    for (const t of db.teachers) {
+      if (t.role === 'super_teacher') continue;
+      items.push({
+        id: t.id,
+        fullName: t.fullName,
+        role: 'teacher',
+        status: t.status,
+        identifier: t.specialty,
+        specialty: t.specialty,
+        phone: t.phone,
+        createdAt: t.createdAt,
+        lastLoginAt: t.lastLoginAt,
+      });
+    }
+  }
+  return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function getSuperTeacherDefaultPerms(): TeacherPermissions {
+  return {
+    canViewParents: true,
+    canManageCourses: true,
+    canManageSchedules: true,
+    canManagePayments: true,
+  };
 }
 
 function resolveSessionUser(token: string): SessionUser | null {
@@ -147,9 +304,9 @@ function resolveSessionUser(token: string): SessionUser | null {
 
   if (payload.role === 'admin') {
     if (payload.sub === 'env_admin') {
-      const envCode = getEnvAdminPasscode();
+      const envCode = getEnvAdminAccessCode();
       if (!envCode) return null;
-      if (!verifyTokenVersion(payload, `env:${envCode}`)) return null;
+      if (!verifyTokenVersion(payload, `env:${envCode}:admin`)) return null;
       return {
         id: 'env_admin',
         role: 'admin',
@@ -159,28 +316,37 @@ function resolveSessionUser(token: string): SessionUser | null {
       };
     }
     const admin = db.administrators.find((a) => a.id === payload.sub);
-    if (!admin) return null;
-    if (!verifyTokenVersion(payload, admin.passwordHash)) return null;
+    if (!admin || (admin.status && admin.status === 'suspended')) return null;
+    if (!admin.accessCodeHash) return null;
+    if (!verifyTokenVersion(payload, `${admin.accessCodeHash}:${admin.status || 'active'}:admin`)) {
+      return null;
+    }
     return {
       id: admin.id,
       role: 'admin',
       fullName: admin.fullName,
       username: admin.username,
-      status: 'active',
+      status: admin.status || 'active',
     };
   }
 
-  if (payload.role === 'teacher') {
+  if (payload.role === 'teacher' || payload.role === 'super_teacher') {
     const teacher = db.teachers.find((t) => t.id === payload.sub);
     if (!teacher || teacher.status === 'suspended') return null;
-    if (!verifyTokenVersion(payload, `${teacher.passwordHash}:${teacher.status}`)) return null;
+    const effectiveRole: 'teacher' | 'super_teacher' =
+      teacher.role === 'super_teacher' ? 'super_teacher' : 'teacher';
+    if (!teacher.accessCodeHash) return null;
+    if (!verifyTokenVersion(payload, `${teacher.accessCodeHash}:${teacher.status}:${effectiveRole}`)) {
+      return null;
+    }
     return {
       id: teacher.id,
-      role: 'teacher',
+      role: effectiveRole,
       fullName: teacher.fullName,
       username: teacher.username,
       phone: teacher.phone,
-      permissions: teacher.permissions,
+      permissions:
+        effectiveRole === 'super_teacher' ? getSuperTeacherDefaultPerms() : teacher.permissions,
       status: teacher.status,
     };
   }
@@ -188,7 +354,10 @@ function resolveSessionUser(token: string): SessionUser | null {
   if (payload.role === 'student') {
     const student = db.students.find((s) => s.id === payload.sub);
     if (!student || student.status === 'suspended') return null;
-    if (!verifyTokenVersion(payload, `${student.passwordHash}:${student.status}`)) return null;
+    if (!student.accessCodeHash) return null;
+    if (!verifyTokenVersion(payload, `${student.accessCodeHash}:${student.status}:student`)) {
+      return null;
+    }
     return {
       id: student.id,
       role: 'student',
@@ -311,6 +480,45 @@ function buildSnapshot(user: SessionUser): DashboardSnapshot {
       notifications: db.notifications,
       activity_logs: db.activity_logs.slice(0, 150),
       alerts: computeAlertsForGroups(db, db.groups),
+      access_codes: buildAccessCodeSummaries(db, 'admin'),
+    };
+  }
+
+  if (user.role === 'super_teacher') {
+    const regularTeachers = db.teachers
+      .filter((t) => t.role !== 'super_teacher')
+      .map(getTeacherPublic);
+    const selfRecord = db.teachers.find((t) => t.id === user.id);
+    const visibleTeachers = selfRecord
+      ? [getTeacherPublic(selfRecord), ...regularTeachers]
+      : regularTeachers;
+    return {
+      user: {
+        ...user,
+        permissions: getSuperTeacherDefaultPerms(),
+      },
+      teachers: visibleTeachers,
+      students: db.students.map(getStudentPublic),
+      parents: db.parents,
+      courses: db.courses,
+      groups: db.groups,
+      schedules: db.schedules,
+      lessons: db.lessons,
+      homework: db.homework,
+      attendance: db.attendance,
+      lesson_analysis: db.lesson_analysis,
+      payments: db.payments,
+      notifications: db.notifications.filter(
+        (n) =>
+          n.recipientRole === 'all' ||
+          n.recipientRole === 'teacher' ||
+          n.recipientRole === 'super_teacher' ||
+          n.senderId === user.id ||
+          n.recipientId === user.id,
+      ),
+      activity_logs: [],
+      alerts: computeAlertsForGroups(db, db.groups),
+      access_codes: buildAccessCodeSummaries(db, 'super_teacher'),
     };
   }
 
@@ -492,325 +700,486 @@ app.post('/api/public/contact', (req, res) => {
   res.status(201).json({ ok: true, message: 'Murojaatingiz qabul qilindi. Tez orada bog‘lanamiz!' });
 });
 
-// ==================== AUTH ROUTES ====================
+// ==================== AUTH ROUTES (UNIFIED 6-DIGIT ACCESS CODE) ====================
 
-app.get('/api/auth/admin-status', (_req, res) => {
+app.get('/api/auth/setup-status', (_req, res) => {
   const db = getDb();
-  const configuredByEnv = Boolean(getEnvAdminPasscode());
-  const claimed = db.administrators.length > 0;
+  const configuredByEnv = Boolean(getEnvAdminAccessCode());
+  const claimed = db.administrators.some((a) => Boolean(a.accessCodeHash));
   res.json({ configuredByEnv, claimed });
 });
 
-app.post('/api/auth/admin-setup', (req, res) => {
-  const db = getDb();
-  if (getEnvAdminPasscode()) {
-    res.status(403).json({ error: "Administrator paroli server muhitida allaqachon o'rnatilgan." });
-    return;
-  }
-  if (db.administrators.length > 0) {
-    res.status(403).json({ error: "Birinchi administrator allaqachon ro'yxatdan o'tgan." });
-    return;
-  }
-
-  const fullName = cleanStr(req.body?.fullName, 100);
-  const username = cleanStr(req.body?.username, 60).toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (fullName.length < 3) {
-    res.status(400).json({ error: "Ism va familiyangizni to'liq kiriting." });
-    return;
-  }
-  if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
-    res.status(400).json({
-      error: "Foydalanuvchi nomi 3–40 ta lotin harflari, raqamlar yoki nuqta/chiziqchadan iborat bo'lishi kerak.",
-    });
-    return;
-  }
-  if (password.length < 8) {
-    res.status(400).json({ error: "Administrator paroli kamida 8 ta belgidan iborat bo'lishi kerak." });
-    return;
-  }
-
-  const now = new Date().toISOString();
-  const passwordHash = hashPassword(password);
-  const admin = {
-    id: generateId('adm'),
-    username,
-    fullName,
-    passwordHash,
-    createdAt: now,
-    lastLoginAt: now,
-  };
-  db.administrators.push(admin);
-  logActivity(db, {
-    actorId: admin.id,
-    actorName: admin.fullName,
-    actorRole: 'admin',
-    action: 'ADMIN_INITIAL_SETUP',
-    targetType: 'administrator',
-    targetId: admin.id,
-    details: 'Birinchi bosh administrator hisobi yaratildi.',
-  });
-  saveDb(db);
-
-  const token = signToken(admin.id, 'admin', passwordHash);
-  const user: SessionUser = {
-    id: admin.id,
-    role: 'admin',
-    fullName: admin.fullName,
-    username: admin.username,
-    status: 'active',
-  };
-  res.status(201).json({ token, user });
-});
-
-app.post('/api/auth/admin-login', (req, res) => {
-  const username = cleanStr(req.body?.username, 60).toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (!password) {
-    res.status(400).json({ error: 'Parolni kiriting.' });
-    return;
-  }
-
-  const envCode = getEnvAdminPasscode();
-  if (envCode && verifyEnvPasscode(password, envCode)) {
-    const token = signToken('env_admin', 'admin', `env:${envCode}`);
-    const user: SessionUser = {
-      id: 'env_admin',
-      role: 'admin',
-      fullName: 'Bosh Administrator',
-      username: username || 'admin',
-      status: 'active',
-    };
+app.post('/api/auth/admin-setup-code', async (req, res) => {
+  try {
     const db = getDb();
+    if (getEnvAdminAccessCode()) {
+      res.status(403).json({ error: "Administrator kodi server muhitida allaqachon o'rnatilgan." });
+      return;
+    }
+    if (db.administrators.some((a) => Boolean(a.accessCodeHash))) {
+      res.status(403).json({ error: "Birinchi bosh administrator allaqachon ro'yxatdan o'tgan." });
+      return;
+    }
+
+    const fullName = cleanStr(req.body?.fullName, 100) || 'Bosh Administrator';
+    const rawUsername = cleanStr(req.body?.username, 60).toLowerCase() || 'admin';
+    const accessCode = typeof req.body?.accessCode === 'string' ? req.body.accessCode.trim() : '';
+
+    if (fullName.length < 3) {
+      res.status(400).json({ error: "Ism va familiyangizni to'liq kiriting." });
+      return;
+    }
+    if (!/^[a-z0-9._-]{3,40}$/.test(rawUsername)) {
+      res.status(400).json({
+        error: "Foydalanuvchi nomi 3–40 ta lotin harflari, raqamlar yoki nuqta/chiziqchadan iborat bo'lsin.",
+      });
+      return;
+    }
+    if (!isValidSixDigitCode(accessCode)) {
+      res.status(400).json({ error: "Kirish kodi aynan 6 ta raqamdan iborat bo'lishi kerak." });
+      return;
+    }
+    if (await isAccessCodeInUse(db, accessCode)) {
+      res.status(409).json({ error: "Bu olti xonali kod boshqa hisobda band. Boshqa kod tanlang." });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const accessCodeHash = await hashAccessCode(accessCode);
+
+    // Non-destructive: upgrade legacy admin record if present
+    let admin = db.administrators[0];
+    if (admin) {
+      admin.fullName = fullName;
+      admin.username = rawUsername;
+      admin.accessCodeHash = accessCodeHash;
+      admin.status = 'active';
+      admin.lastLoginAt = now;
+    } else {
+      admin = {
+        id: generateId('adm'),
+        username: rawUsername,
+        fullName,
+        accessCodeHash,
+        status: 'active',
+        createdAt: now,
+        lastLoginAt: now,
+      };
+      db.administrators.push(admin);
+    }
+
     logActivity(db, {
-      actorId: 'env_admin',
-      actorName: user.fullName,
+      actorId: admin.id,
+      actorName: admin.fullName,
       actorRole: 'admin',
-      action: 'LOGIN',
+      action: 'ADMIN_INITIAL_SETUP',
       targetType: 'administrator',
-      details: 'Administrator tizimga kirdi.',
+      targetId: admin.id,
+      details: 'Birinchi bosh administrator 6 xonali kirish kodi yaratildi.',
     });
     saveDb(db);
-    res.json({ token, user });
-    return;
+
+    const token = signToken(admin.id, 'admin', `${accessCodeHash}:active:admin`);
+    const user: SessionUser = {
+      id: admin.id,
+      role: 'admin',
+      fullName: admin.fullName,
+      username: admin.username,
+      status: 'active',
+    };
+    res.status(201).json({ token, user });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Server xatoligi yuz berdi.' });
   }
-
-  const db = getDb();
-  const admin = db.administrators.find((a) => a.username === username);
-  if (!admin || !verifyPassword(password, admin.passwordHash)) {
-    res.status(401).json({ error: "Foydalanuvchi nomi yoki parol noto'g'ri." });
-    return;
-  }
-
-  admin.lastLoginAt = new Date().toISOString();
-  logActivity(db, {
-    actorId: admin.id,
-    actorName: admin.fullName,
-    actorRole: 'admin',
-    action: 'LOGIN',
-    targetType: 'administrator',
-    targetId: admin.id,
-    details: 'Administrator tizimga kirdi.',
-  });
-  saveDb(db);
-
-  const token = signToken(admin.id, 'admin', admin.passwordHash);
-  const user: SessionUser = {
-    id: admin.id,
-    role: 'admin',
-    fullName: admin.fullName,
-    username: admin.username,
-    status: 'active',
-  };
-  res.json({ token, user });
 });
 
-app.post('/api/auth/teacher-login', (req, res) => {
-  const username = cleanStr(req.body?.username, 60).toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (!username || !password) {
-    res.status(400).json({ error: 'Login va parolni kiriting.' });
-    return;
-  }
-
-  const db = getDb();
-  const teacher = db.teachers.find((t) => t.username === username);
-  if (!teacher || !verifyPassword(password, teacher.passwordHash)) {
-    res.status(401).json({ error: "Ustoz logini yoki paroli noto'g'ri." });
-    return;
-  }
-  if (teacher.status === 'suspended') {
-    res.status(403).json({
-      error: "Sizning hisobingiz vaqtincha to'xtatilgan. Administratorga murojaat qiling.",
+app.post('/api/auth/code-login', async (req, res) => {
+  const clientIp = getClientIp(req);
+  const limit = checkLoginRateLimit(clientIp);
+  if (!limit.allowed) {
+    const mins = Math.ceil(limit.retryAfterSeconds / 60);
+    res.status(429).json({
+      error: `Juda ko'p noto'g'ri urinish. Xavfsizlik uchun ${mins} daqiqadan so'ng qayta urinib ko'ring.`,
+      retryAfterSeconds: limit.retryAfterSeconds,
     });
     return;
   }
 
-  teacher.lastLoginAt = new Date().toISOString();
-  logActivity(db, {
-    actorId: teacher.id,
-    actorName: teacher.fullName,
-    actorRole: 'teacher',
-    action: 'LOGIN',
-    targetType: 'teacher',
-    targetId: teacher.id,
-    details: 'Ustoz tizimga kirdi.',
-  });
-  saveDb(db);
+  const accessCode = typeof req.body?.accessCode === 'string' ? req.body.accessCode.trim() : '';
+  if (!isValidSixDigitCode(accessCode)) {
+    res.status(400).json({ error: "Olti xonali kodni to'liq kiriting (faqat 6 ta raqam)." });
+    return;
+  }
 
-  const token = signToken(teacher.id, 'teacher', `${teacher.passwordHash}:${teacher.status}`);
-  const user: SessionUser = {
-    id: teacher.id,
-    role: 'teacher',
-    fullName: teacher.fullName,
-    username: teacher.username,
-    phone: teacher.phone,
-    permissions: teacher.permissions,
-    status: teacher.status,
-  };
-  res.json({ token, user });
+  try {
+    const db = getDb();
+    const now = new Date().toISOString();
+
+    // 1. Optional env-configured administrator access code override
+    const envCode = getEnvAdminAccessCode();
+    if (envCode && verifyEnvPasscode(accessCode, envCode)) {
+      recordLoginSuccess(clientIp);
+      const token = signToken('env_admin', 'admin', `env:${envCode}:admin`);
+      const user: SessionUser = {
+        id: 'env_admin',
+        role: 'admin',
+        fullName: 'Bosh Administrator',
+        username: 'admin',
+        status: 'active',
+      };
+      logActivity(db, {
+        actorId: 'env_admin',
+        actorName: user.fullName,
+        actorRole: 'admin',
+        action: 'LOGIN',
+        targetType: 'administrator',
+        details: 'Administrator 6 xonali kod bilan tizimga kirdi.',
+      });
+      saveDb(db);
+      res.json({ token, user });
+      return;
+    }
+
+    // 2. Database administrators
+    for (const admin of db.administrators) {
+      if (!admin.accessCodeHash) continue;
+      if (await verifyAccessCode(accessCode, admin.accessCodeHash)) {
+        if (admin.status === 'suspended') {
+          res.status(403).json({
+            error: "Hisobingiz vaqtincha bloklangan. Bosh administratorga murojaat qiling.",
+          });
+          return;
+        }
+        recordLoginSuccess(clientIp);
+        admin.lastLoginAt = now;
+        logActivity(db, {
+          actorId: admin.id,
+          actorName: admin.fullName,
+          actorRole: 'admin',
+          action: 'LOGIN',
+          targetType: 'administrator',
+          targetId: admin.id,
+          details: 'Administrator tizimga kirdi.',
+        });
+        saveDb(db);
+        const token = signToken(
+          admin.id,
+          'admin',
+          `${admin.accessCodeHash}:${admin.status || 'active'}:admin`,
+        );
+        const user: SessionUser = {
+          id: admin.id,
+          role: 'admin',
+          fullName: admin.fullName,
+          username: admin.username,
+          status: admin.status || 'active',
+        };
+        res.json({ token, user });
+        return;
+      }
+    }
+
+    // 3. Super teachers and regular teachers
+    for (const teacher of db.teachers) {
+      if (!teacher.accessCodeHash) continue;
+      if (await verifyAccessCode(accessCode, teacher.accessCodeHash)) {
+        if (teacher.status === 'suspended') {
+          res.status(403).json({
+            error: "Hisobingiz vaqtincha bloklangan. Kursning katta ustozi yoki administratorga murojaat qiling.",
+          });
+          return;
+        }
+        const effectiveRole: 'teacher' | 'super_teacher' =
+          teacher.role === 'super_teacher' ? 'super_teacher' : 'teacher';
+        recordLoginSuccess(clientIp);
+        teacher.lastLoginAt = now;
+        logActivity(db, {
+          actorId: teacher.id,
+          actorName: teacher.fullName,
+          actorRole: effectiveRole,
+          action: 'LOGIN',
+          targetType: 'teacher',
+          targetId: teacher.id,
+          details: `${effectiveRole === 'super_teacher' ? 'Kursning katta ustozi' : 'Ustoz'} tizimga kirdi.`,
+        });
+        saveDb(db);
+        const token = signToken(
+          teacher.id,
+          effectiveRole,
+          `${teacher.accessCodeHash}:${teacher.status}:${effectiveRole}`,
+        );
+        const user: SessionUser = {
+          id: teacher.id,
+          role: effectiveRole,
+          fullName: teacher.fullName,
+          username: teacher.username,
+          phone: teacher.phone,
+          permissions:
+            effectiveRole === 'super_teacher'
+              ? getSuperTeacherDefaultPerms()
+              : teacher.permissions,
+          status: teacher.status,
+        };
+        res.json({ token, user });
+        return;
+      }
+    }
+
+    // 4. Students
+    for (const student of db.students) {
+      if (!student.accessCodeHash) continue;
+      if (await verifyAccessCode(accessCode, student.accessCodeHash)) {
+        if (student.status === 'suspended') {
+          res.status(403).json({
+            error: "Sizning hisobingiz vaqtincha bloklangan. Administratorga murojaat qiling.",
+          });
+          return;
+        }
+        recordLoginSuccess(clientIp);
+        student.lastLoginAt = now;
+        logActivity(db, {
+          actorId: student.id,
+          actorName: student.fullName,
+          actorRole: 'student',
+          action: 'LOGIN',
+          targetType: 'student',
+          targetId: student.id,
+          details: "O'quvchi tizimga kirdi.",
+        });
+        saveDb(db);
+        const token = signToken(
+          student.id,
+          'student',
+          `${student.accessCodeHash}:${student.status}:student`,
+        );
+        const user: SessionUser = {
+          id: student.id,
+          role: 'student',
+          fullName: student.fullName,
+          phone: student.phone,
+          studentCode: student.studentCode,
+          status: student.status,
+        };
+        res.json({ token, user });
+        return;
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const fail = recordLoginFailure(clientIp);
+    if (fail.locked) {
+      const mins = Math.ceil(fail.retryAfterSeconds / 60);
+      res.status(429).json({
+        error: `Juda ko'p noto'g'ri urinish. Kirish ${mins} daqiqaga vaqtincha bloklandi.`,
+        retryAfterSeconds: fail.retryAfterSeconds,
+      });
+      return;
+    }
+    const hint =
+      fail.remainingAttempts <= 2
+        ? ` Qolgan urinishlar soni: ${fail.remainingAttempts}.`
+        : '';
+    res.status(401).json({ error: `Kiritilgan 6 xonali kod noto'g'ri.${hint}` });
+  } catch {
+    res.status(500).json({ error: 'Kirishni tekshirishda server xatoligi yuz berdi.' });
+  }
 });
 
-app.post('/api/auth/student-register', (req, res) => {
-  const firstName = cleanStr(req.body?.firstName, 60);
-  const lastName = cleanStr(req.body?.lastName, 60);
-  const birthYear = Number(req.body?.birthYear);
-  const birthMonth = Number(req.body?.birthMonth);
-  const birthDay = Number(req.body?.birthDay);
-  const rawPhone = cleanStr(req.body?.phone, 30);
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+app.post('/api/admin/change-code', requireAuth, requireRoles('admin'), async (req: AuthRequest, res) => {
+  try {
+    if (req.user?.id === 'env_admin') {
+      res.status(400).json({
+        error: "Administrator kodi server muhitida (ADMIN_ACCESS_CODE) o'rnatilgan. Uni Settings -> Secrets bo'limidan yangilang.",
+      });
+      return;
+    }
 
-  if (firstName.length < 2) {
-    res.status(400).json({ error: "Ism kamida 2 ta harfdan iborat bo'lishi kerak." });
-    return;
-  }
-  if (lastName.length < 2) {
-    res.status(400).json({ error: "Familiya kamida 2 ta harfdan iborat bo'lishi kerak." });
-    return;
-  }
-  if (!isValidBirthDate(birthYear, birthMonth, birthDay)) {
-    res.status(400).json({ error: "Tug'ilgan sana noto'g'ri kiritilgan." });
-    return;
-  }
-  if (!isValidUzPhone(rawPhone)) {
-    res.status(400).json({ error: "Telefon raqamini to'g'ri formatda kiriting (+998 XX XXX XX XX)." });
-    return;
-  }
-  if (password.length < 6) {
-    res.status(400).json({ error: "Parol kamida 6 ta belgidan iborat bo'lishi kerak." });
-    return;
-  }
+    const currentCode = typeof req.body?.currentCode === 'string' ? req.body.currentCode.trim() : '';
+    const newCode = typeof req.body?.newCode === 'string' ? req.body.newCode.trim() : '';
+    const autoGenerate = Boolean(req.body?.autoGenerate);
+    const nextUsername = typeof req.body?.username === 'string' ? cleanStr(req.body.username, 60).toLowerCase() : '';
+    const nextFullName = typeof req.body?.fullName === 'string' ? cleanStr(req.body.fullName, 100) : '';
 
-  const db = getDb();
-  const phone = normalizeUzPhone(rawPhone);
-  if (db.students.some((s) => s.phone === phone)) {
-    res.status(409).json({
-      error: "Bu telefon raqami bilan o'quvchi allaqachon ro'yxatdan o'tgan. Kirish bo'limidan foydalaning.",
+    if (!isValidSixDigitCode(currentCode)) {
+      res.status(400).json({ error: 'Joriy 6 xonali kirish kodini kiriting.' });
+      return;
+    }
+
+    const db = getDb();
+    const admin = db.administrators.find((a) => a.id === req.user!.id);
+    if (!admin) {
+      res.status(404).json({ error: 'Administrator hisobi topilmadi.' });
+      return;
+    }
+    if (!(await verifyAccessCode(currentCode, admin.accessCodeHash))) {
+      res.status(401).json({ error: "Joriy kirish kodi noto'g'ri." });
+      return;
+    }
+
+    const finalCode = autoGenerate ? await generateUniqueAccessCode(db) : newCode;
+    if (!isValidSixDigitCode(finalCode)) {
+      res.status(400).json({ error: "Yangi kirish kodi aynan 6 ta raqamdan iborat bo'lishi kerak." });
+      return;
+    }
+    if (finalCode === currentCode) {
+      res.status(400).json({ error: "Yangi kod joriy koddan farq qilishi kerak." });
+      return;
+    }
+    if (await isAccessCodeInUse(db, finalCode, admin.id)) {
+      res.status(409).json({ error: "Bu 6 xonali kod boshqa hisobda band. Boshqa kod tanlang." });
+      return;
+    }
+
+    if (nextUsername && nextUsername !== admin.username) {
+      if (!/^[a-z0-9._-]{3,40}$/.test(nextUsername)) {
+        res.status(400).json({
+          error: "Login 3–40 ta lotin harfi, raqam yoki nuqta/chiziqchadan iborat bo'lsin.",
+        });
+        return;
+      }
+      if (db.administrators.some((a) => a.id !== admin.id && a.username === nextUsername)) {
+        res.status(409).json({ error: 'Bu administrator logini band.' });
+        return;
+      }
+      admin.username = nextUsername;
+    }
+    if (nextFullName && nextFullName.length >= 3) {
+      admin.fullName = nextFullName;
+    }
+
+    const newHash = await hashAccessCode(finalCode);
+    admin.accessCodeHash = newHash;
+    logActivity(db, {
+      actorId: admin.id,
+      actorName: admin.fullName,
+      actorRole: 'admin',
+      action: 'ADMIN_CODE_CHANGE',
+      targetType: 'administrator',
+      targetId: admin.id,
+      details: 'Administrator 6 xonali kirish kodi yangilandi.',
     });
-    return;
+    saveDb(db);
+
+    const token = signToken(admin.id, 'admin', `${newHash}:${admin.status || 'active'}:admin`);
+    const user: SessionUser = {
+      id: admin.id,
+      role: 'admin',
+      fullName: admin.fullName,
+      username: admin.username,
+      status: admin.status || 'active',
+    };
+    res.json({ ok: true, token, user, accessCode: finalCode });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Kod yangilashda xatolik.' });
   }
-
-  const now = new Date().toISOString();
-  const passwordHash = hashPassword(password);
-  const student = {
-    id: generateId('stu'),
-    studentCode: generateStudentCode(db),
-    firstName,
-    lastName,
-    fullName: `${firstName} ${lastName}`,
-    birthYear,
-    birthMonth,
-    birthDay,
-    birthDate: formatIsoDate(birthYear, birthMonth, birthDay),
-    phone,
-    passwordHash,
-    status: 'active' as const,
-    groupIds: [] as string[],
-    createdAt: now,
-    updatedAt: now,
-    lastLoginAt: now,
-  };
-  db.students.push(student);
-
-  addNotification(db, {
-    recipientRole: 'student',
-    recipientId: student.id,
-    senderId: 'system',
-    senderName: 'AI PARK',
-    type: 'system',
-    title: 'AI PARK platformasiga xush kelibsiz!',
-    message: `Sizning shaxsiy ID raqamingiz: ${student.studentCode}. Administrator sizni guruhga biriktirishi bilan dars jadvali va kurslaringiz shu yerda ko'rinadi.`,
-  });
-  addNotification(db, {
-    recipientRole: 'admin',
-    senderId: student.id,
-    senderName: student.fullName,
-    type: 'system',
-    title: `Yangi o'quvchi ro'yxatdan o'tdi`,
-    message: `${student.fullName} (${student.studentCode}, ${student.phone}) tizimga ro'yxatdan o'tdi.`,
-  });
-  logActivity(db, {
-    actorId: student.id,
-    actorName: student.fullName,
-    actorRole: 'student',
-    action: 'STUDENT_REGISTER',
-    targetType: 'student',
-    targetId: student.id,
-    details: `${student.fullName} (${student.studentCode}) ro'yxatdan o'tdi.`,
-  });
-  saveDb(db);
-  broadcastChange(['students', 'notifications', 'activity_logs'], []);
-
-  const token = signToken(student.id, 'student', `${student.passwordHash}:${student.status}`);
-  const user: SessionUser = {
-    id: student.id,
-    role: 'student',
-    fullName: student.fullName,
-    phone: student.phone,
-    studentCode: student.studentCode,
-    status: student.status,
-  };
-  res.status(201).json({ token, user });
 });
 
-app.post('/api/auth/student-login', (req, res) => {
-  const rawPhone = cleanStr(req.body?.phone, 30);
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!isValidUzPhone(rawPhone) || !password) {
-    res.status(400).json({ error: 'Telefon raqami va parolni kiriting.' });
-    return;
-  }
+app.post('/api/auth/student-register', async (req, res) => {
+  try {
+    const firstName = cleanStr(req.body?.firstName, 60);
+    const lastName = cleanStr(req.body?.lastName, 60);
+    const birthYear = Number(req.body?.birthYear);
+    const birthMonth = Number(req.body?.birthMonth);
+    const birthDay = Number(req.body?.birthDay);
+    const rawPhone = cleanStr(req.body?.phone, 30);
 
-  const db = getDb();
-  const phone = normalizeUzPhone(rawPhone);
-  const student = db.students.find((s) => s.phone === phone);
-  if (!student || !verifyPassword(password, student.passwordHash)) {
-    res.status(401).json({ error: "Telefon raqami yoki parol noto'g'ri." });
-    return;
-  }
-  if (student.status === 'suspended') {
-    res.status(403).json({
-      error: "Hisobingiz vaqtincha to'xtatilgan. Ma'muriyatga murojaat qiling.",
+    if (firstName.length < 2) {
+      res.status(400).json({ error: "Ism kamida 2 ta harfdan iborat bo'lishi kerak." });
+      return;
+    }
+    if (lastName.length < 2) {
+      res.status(400).json({ error: "Familiya kamida 2 ta harfdan iborat bo'lishi kerak." });
+      return;
+    }
+    if (!isValidBirthDate(birthYear, birthMonth, birthDay)) {
+      res.status(400).json({ error: "Tug'ilgan sana noto'g'ri kiritilgan." });
+      return;
+    }
+    if (!isValidUzPhone(rawPhone)) {
+      res.status(400).json({ error: "Telefon raqamini to'g'ri formatda kiriting (+998 XX XXX XX XX)." });
+      return;
+    }
+
+    const db = getDb();
+    const phone = normalizeUzPhone(rawPhone);
+    if (db.students.some((s) => s.phone === phone)) {
+      res.status(409).json({
+        error: "Bu telefon raqami bilan o'quvchi allaqachon ro'yxatdan o'tgan. 6 xonali kodingiz bilan kiring.",
+      });
+      return;
+    }
+
+    const generatedCode = await generateUniqueAccessCode(db);
+    const accessCodeHash = await hashAccessCode(generatedCode);
+    const now = new Date().toISOString();
+    const student = {
+      id: generateId('stu'),
+      studentCode: generateStudentCode(db),
+      firstName,
+      lastName,
+      fullName: `${firstName} ${lastName}`,
+      birthYear,
+      birthMonth,
+      birthDay,
+      birthDate: formatIsoDate(birthYear, birthMonth, birthDay),
+      phone,
+      accessCodeHash,
+      status: 'active' as const,
+      groupIds: [] as string[],
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+    };
+    db.students.push(student);
+
+    addNotification(db, {
+      recipientRole: 'student',
+      recipientId: student.id,
+      senderId: 'system',
+      senderName: 'Campus AI',
+      type: 'system',
+      title: 'Campus AI platformasiga xush kelibsiz!',
+      message: `Sizning shaxsiy ID raqamingiz: ${student.studentCode}. Administrator sizni guruhga biriktirishi bilan dars jadvali va kurslaringiz shu yerda ko'rinadi.`,
     });
-    return;
+    addNotification(db, {
+      recipientRole: 'admin',
+      senderId: student.id,
+      senderName: student.fullName,
+      type: 'system',
+      title: "Yangi o'quvchi ro'yxatdan o'tdi",
+      message: `${student.fullName} (${student.studentCode}, ${student.phone}) tizimga ro'yxatdan o'tdi.`,
+    });
+    logActivity(db, {
+      actorId: student.id,
+      actorName: student.fullName,
+      actorRole: 'student',
+      action: 'STUDENT_REGISTER',
+      targetType: 'student',
+      targetId: student.id,
+      details: `${student.fullName} (${student.studentCode}) ro'yxatdan o'tdi.`,
+    });
+    saveDb(db);
+    broadcastChange(['students', 'notifications', 'activity_logs'], []);
+
+    const token = signToken(student.id, 'student', `${accessCodeHash}:active:student`);
+    const user: SessionUser = {
+      id: student.id,
+      role: 'student',
+      fullName: student.fullName,
+      phone: student.phone,
+      studentCode: student.studentCode,
+      status: student.status,
+    };
+    // Access code returned ONCE at creation so the student can save it
+    res.status(201).json({ token, user, accessCode: generatedCode });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || "Ro'yxatdan o'tishda xatolik." });
   }
+});
 
-  student.lastLoginAt = new Date().toISOString();
-  saveDb(db);
-
-  const token = signToken(student.id, 'student', `${student.passwordHash}:${student.status}`);
-  const user: SessionUser = {
-    id: student.id,
-    role: 'student',
-    fullName: student.fullName,
-    phone: student.phone,
-    studentCode: student.studentCode,
-    status: student.status,
-  };
-  res.json({ token, user });
+app.get('/api/access-codes', requireAuth, requireRoles('admin', 'super_teacher'), (req: AuthRequest, res) => {
+  const db = getDb();
+  res.json({ accessCodes: buildAccessCodeSummaries(db, req.user!.role) });
 });
 
 app.get('/api/auth/me', requireAuth, (req: AuthRequest, res) => {
@@ -850,79 +1219,120 @@ app.get('/api/dashboard', requireAuth, (req: AuthRequest, res) => {
   res.json(snapshot);
 });
 
-// ==================== TEACHERS (ADMIN ONLY) ====================
+// ==================== TEACHERS (ADMIN & SUPER TEACHER) ====================
 
-app.post('/api/teachers', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
-  const fullName = cleanStr(req.body?.fullName, 100);
-  const username = cleanStr(req.body?.username, 50).toLowerCase();
-  const phone = cleanStr(req.body?.phone, 30);
-  const specialty = cleanStr(req.body?.specialty, 120);
-  const bio = cleanStr(req.body?.bio, 500);
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  const permissions: TeacherPermissions = {
-    canViewParents: Boolean(req.body?.permissions?.canViewParents),
-    canManageCourses: Boolean(req.body?.permissions?.canManageCourses),
-    canManageSchedules: req.body?.permissions?.canManageSchedules !== false,
-    canManagePayments: Boolean(req.body?.permissions?.canManagePayments),
-  };
+app.post('/api/teachers', requireAuth, requireRoles('admin', 'super_teacher'), async (req: AuthRequest, res) => {
+  try {
+    const db = getDb();
+    const isAdmin = req.user!.role === 'admin';
+    const fullName = cleanStr(req.body?.fullName, 100);
+    const rawUsername = cleanStr(req.body?.username, 50).toLowerCase();
+    const phone = cleanStr(req.body?.phone, 30);
+    const specialty = cleanStr(req.body?.specialty, 120);
+    const bio = cleanStr(req.body?.bio, 500);
+    const requestedRole = req.body?.role === 'super_teacher' ? 'super_teacher' : 'teacher';
 
-  if (fullName.length < 3) {
-    res.status(400).json({ error: "Ustoz ism va familiyasini kiriting." });
-    return;
-  }
-  if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
-    res.status(400).json({ error: "Ustoz logini 3–40 ta lotin harfi yoki raqamlardan iborat bo'lishi kerak." });
-    return;
-  }
-  if (password.length < 6) {
-    res.status(400).json({ error: "Ustoz paroli kamida 6 ta belgidan iborat bo'lishi kerak." });
-    return;
-  }
-  if (phone && !isValidUzPhone(phone)) {
-    res.status(400).json({ error: "Telefon raqami noto'g'ri formatda." });
-    return;
-  }
+    // Only administrators can create a super_teacher ("Kursning katta ustozi")
+    if (requestedRole === 'super_teacher' && !isAdmin) {
+      res.status(403).json({
+        error: "Faqat bosh administrator 'Kursning katta ustozi' rolini tayinlashi mumkin.",
+      });
+      return;
+    }
 
-  const db = getDb();
-  if (db.teachers.some((t) => t.username === username)) {
-    res.status(409).json({ error: "Bu login bilan ustoz allaqachon mavjud." });
-    return;
-  }
+    const rawCode = typeof req.body?.accessCode === 'string' ? req.body.accessCode.trim() : '';
+    const permissions: TeacherPermissions =
+      requestedRole === 'super_teacher'
+        ? getSuperTeacherDefaultPerms()
+        : {
+            canViewParents: Boolean(req.body?.permissions?.canViewParents),
+            canManageCourses: Boolean(req.body?.permissions?.canManageCourses),
+            canManageSchedules: req.body?.permissions?.canManageSchedules !== false,
+            canManagePayments: Boolean(req.body?.permissions?.canManagePayments),
+          };
 
-  const now = new Date().toISOString();
-  const teacher: TeacherRecord = {
-    id: generateId('tch'),
-    username,
-    fullName,
-    phone: phone ? normalizeUzPhone(phone) : '',
-    specialty: specialty || "IT va Sun'iy intellekt",
-    bio,
-    passwordHash: hashPassword(password),
-    status: 'active',
-    permissions,
-    createdAt: now,
-    updatedAt: now,
-  };
-  db.teachers.push(teacher);
-  logActivity(db, {
-    actorId: req.user!.id,
-    actorName: req.user!.fullName,
-    actorRole: 'admin',
-    action: 'TEACHER_CREATE',
-    targetType: 'teacher',
-    targetId: teacher.id,
-    details: `Yangi ustoz yaratildi: ${teacher.fullName} (@${teacher.username})`,
-  });
-  saveDb(db);
-  broadcastChange(['teachers', 'activity_logs'], [teacher.id]);
-  res.status(201).json({ teacher: getTeacherPublic(teacher) });
+    if (fullName.length < 3) {
+      res.status(400).json({ error: "Ustoz ism va familiyasini to'liq kiriting." });
+      return;
+    }
+    if (phone && !isValidUzPhone(phone)) {
+      res.status(400).json({ error: "Telefon raqami noto'g'ri formatda." });
+      return;
+    }
+
+    const username = rawUsername && /^[a-z0-9._-]{3,40}$/.test(rawUsername)
+      ? rawUsername
+      : generateTeacherUsername(db, fullName);
+
+    if (db.teachers.some((t) => t.username === username)) {
+      res.status(409).json({ error: "Bu login bilan ustoz allaqachon mavjud." });
+      return;
+    }
+
+    let finalCode = '';
+    if (rawCode) {
+      if (!isValidSixDigitCode(rawCode)) {
+        res.status(400).json({ error: "Kirish kodi aynan 6 ta raqamdan iborat bo'lishi kerak." });
+        return;
+      }
+      if (await isAccessCodeInUse(db, rawCode)) {
+        res.status(409).json({
+          error: "Bu 6 xonali kirish kodi boshqa hisobda allaqachon ishlatilmoqda. Boshqa kod tanlang.",
+        });
+        return;
+      }
+      finalCode = rawCode;
+    } else {
+      finalCode = await generateUniqueAccessCode(db);
+    }
+
+    const now = new Date().toISOString();
+    const accessCodeHash = await hashAccessCode(finalCode);
+    const teacher: TeacherRecord = {
+      id: generateId('tch'),
+      username,
+      fullName,
+      phone: phone ? normalizeUzPhone(phone) : '',
+      specialty: specialty || "IT va Sun'iy intellekt",
+      bio,
+      role: requestedRole,
+      accessCodeHash,
+      status: 'active',
+      permissions,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.teachers.push(teacher);
+    logActivity(db, {
+      actorId: req.user!.id,
+      actorName: req.user!.fullName,
+      actorRole: req.user!.role,
+      action: 'TEACHER_CREATE',
+      targetType: 'teacher',
+      targetId: teacher.id,
+      details: `Yangi ${requestedRole === 'super_teacher' ? 'kursning katta ustozi' : 'ustoz'} yaratildi: ${teacher.fullName}`,
+    });
+    saveDb(db);
+    broadcastChange(['teachers', 'activity_logs'], [teacher.id]);
+    // Return newly generated 6-digit access code ONCE so creator can copy/share it
+    res.status(201).json({ teacher: getTeacherPublic(teacher), accessCode: finalCode });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Ustoz yaratishda xatolik.' });
+  }
 });
 
-app.patch('/api/teachers/:id', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
+app.patch('/api/teachers/:id', requireAuth, requireRoles('admin', 'super_teacher'), (req: AuthRequest, res) => {
   const db = getDb();
+  const isAdmin = req.user!.role === 'admin';
   const teacher = db.teachers.find((t) => t.id === req.params.id);
   if (!teacher) {
     res.status(404).json({ error: 'Ustoz topilmadi.' });
+    return;
+  }
+  if (!isAdmin && teacher.role === 'super_teacher') {
+    res.status(403).json({
+      error: "Kursning katta ustozi hisobini faqat bosh administrator tahrirlashi mumkin.",
+    });
     return;
   }
 
@@ -943,7 +1353,13 @@ app.patch('/api/teachers/:id', requireAuth, requireRoles('admin'), (req: AuthReq
     }
     teacher.phone = raw ? normalizeUzPhone(raw) : '';
   }
-  if (req.body?.permissions && typeof req.body.permissions === 'object') {
+  if (isAdmin && (req.body?.role === 'teacher' || req.body?.role === 'super_teacher')) {
+    teacher.role = req.body.role;
+    if (teacher.role === 'super_teacher') {
+      teacher.permissions = getSuperTeacherDefaultPerms();
+    }
+  }
+  if (req.body?.permissions && typeof req.body.permissions === 'object' && teacher.role !== 'super_teacher') {
     teacher.permissions = {
       canViewParents: Boolean(req.body.permissions.canViewParents),
       canManageCourses: Boolean(req.body.permissions.canManageCourses),
@@ -956,51 +1372,83 @@ app.patch('/api/teachers/:id', requireAuth, requireRoles('admin'), (req: AuthReq
   logActivity(db, {
     actorId: req.user!.id,
     actorName: req.user!.fullName,
-    actorRole: 'admin',
+    actorRole: req.user!.role,
     action: 'TEACHER_UPDATE',
     targetType: 'teacher',
     targetId: teacher.id,
-    details: `${teacher.fullName} ma'lumotlari va ruxsatlari yangilandi.`,
+    details: `${teacher.fullName} ma'lumotlari yangilandi.`,
   });
   saveDb(db);
   broadcastChange(['teachers', 'parents', 'activity_logs'], [teacher.id]);
   res.json({ teacher: getTeacherPublic(teacher) });
 });
 
-app.post('/api/teachers/:id/reset-password', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
-  const newPassword = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (newPassword.length < 6) {
-    res.status(400).json({ error: "Yangi parol kamida 6 ta belgidan iborat bo'lishi kerak." });
-    return;
+app.post('/api/teachers/:id/reset-code', requireAuth, requireRoles('admin', 'super_teacher'), async (req: AuthRequest, res) => {
+  try {
+    const db = getDb();
+    const isAdmin = req.user!.role === 'admin';
+    const teacher = db.teachers.find((t) => t.id === req.params.id);
+    if (!teacher) {
+      res.status(404).json({ error: 'Ustoz topilmadi.' });
+      return;
+    }
+    if (!isAdmin && teacher.role === 'super_teacher') {
+      res.status(403).json({
+        error: "Kursning katta ustozi kirish kodini faqat administrator yangilashi mumkin.",
+      });
+      return;
+    }
+
+    const rawCode = typeof req.body?.accessCode === 'string' ? req.body.accessCode.trim() : '';
+    let finalCode = '';
+    if (rawCode) {
+      if (!isValidSixDigitCode(rawCode)) {
+        res.status(400).json({ error: "Yangi kirish kodi aynan 6 ta raqamdan iborat bo'lishi kerak." });
+        return;
+      }
+      if (await isAccessCodeInUse(db, rawCode, teacher.id)) {
+        res.status(409).json({
+          error: "Bu 6 xonali kod boshqa hisobda allaqachon ishlatilmoqda. Boshqa kod tanlang.",
+        });
+        return;
+      }
+      finalCode = rawCode;
+    } else {
+      finalCode = await generateUniqueAccessCode(db);
+    }
+
+    teacher.accessCodeHash = await hashAccessCode(finalCode);
+    teacher.updatedAt = new Date().toISOString();
+    logActivity(db, {
+      actorId: req.user!.id,
+      actorName: req.user!.fullName,
+      actorRole: req.user!.role,
+      action: 'TEACHER_CODE_RESET',
+      targetType: 'teacher',
+      targetId: teacher.id,
+      details: `${teacher.fullName} kirish kodi yangilandi.`,
+    });
+    saveDb(db);
+    broadcastChange(['teachers', 'activity_logs'], [teacher.id]);
+    res.json({ ok: true, accessCode: finalCode });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Kod yangilashda xatolik.' });
   }
-  const db = getDb();
-  const teacher = db.teachers.find((t) => t.id === req.params.id);
-  if (!teacher) {
-    res.status(404).json({ error: 'Ustoz topilmadi.' });
-    return;
-  }
-  teacher.passwordHash = hashPassword(newPassword);
-  teacher.updatedAt = new Date().toISOString();
-  logActivity(db, {
-    actorId: req.user!.id,
-    actorName: req.user!.fullName,
-    actorRole: 'admin',
-    action: 'TEACHER_PASSWORD_RESET',
-    targetType: 'teacher',
-    targetId: teacher.id,
-    details: `${teacher.fullName} paroli administrator tomonidan yangilandi.`,
-  });
-  saveDb(db);
-  broadcastChange(['teachers', 'activity_logs'], [teacher.id]);
-  res.json({ ok: true });
 });
 
-app.patch('/api/teachers/:id/status', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
+app.patch('/api/teachers/:id/status', requireAuth, requireRoles('admin', 'super_teacher'), (req: AuthRequest, res) => {
   const status = req.body?.status === 'suspended' ? 'suspended' : 'active';
   const db = getDb();
+  const isAdmin = req.user!.role === 'admin';
   const teacher = db.teachers.find((t) => t.id === req.params.id);
   if (!teacher) {
     res.status(404).json({ error: 'Ustoz topilmadi.' });
+    return;
+  }
+  if (!isAdmin && teacher.role === 'super_teacher') {
+    res.status(403).json({
+      error: "Kursning katta ustozi hisobini faqat administrator boshqarishi mumkin.",
+    });
     return;
   }
   teacher.status = status;
@@ -1008,29 +1456,36 @@ app.patch('/api/teachers/:id/status', requireAuth, requireRoles('admin'), (req: 
   logActivity(db, {
     actorId: req.user!.id,
     actorName: req.user!.fullName,
-    actorRole: 'admin',
+    actorRole: req.user!.role,
     action: status === 'suspended' ? 'TEACHER_SUSPEND' : 'TEACHER_REACTIVATE',
     targetType: 'teacher',
     targetId: teacher.id,
-    details: `${teacher.fullName} hisobi holati: ${status === 'suspended' ? "to'xtatildi" : 'faollashtirildi'}.`,
+    details: `${teacher.fullName} hisobi holati: ${status === 'suspended' ? 'bloklandi' : 'faollashtirildi'}.`,
   });
   saveDb(db);
   broadcastChange(['teachers', 'activity_logs'], [teacher.id]);
   res.json({ teacher: getTeacherPublic(teacher) });
 });
 
-app.delete('/api/teachers/:id', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
+app.delete('/api/teachers/:id', requireAuth, requireRoles('admin', 'super_teacher'), (req: AuthRequest, res) => {
   const db = getDb();
+  const isAdmin = req.user!.role === 'admin';
   const idx = db.teachers.findIndex((t) => t.id === req.params.id);
   if (idx === -1) {
     res.status(404).json({ error: 'Ustoz topilmadi.' });
+    return;
+  }
+  if (!isAdmin && db.teachers[idx].role === 'super_teacher') {
+    res.status(403).json({
+      error: "Kursning katta ustozi hisobini faqat administrator o'chirishi mumkin.",
+    });
     return;
   }
   const [removed] = db.teachers.splice(idx, 1);
   logActivity(db, {
     actorId: req.user!.id,
     actorName: req.user!.fullName,
-    actorRole: 'admin',
+    actorRole: req.user!.role,
     action: 'TEACHER_DELETE',
     targetType: 'teacher',
     targetId: removed.id,
@@ -1041,74 +1496,92 @@ app.delete('/api/teachers/:id', requireAuth, requireRoles('admin'), (req: AuthRe
   res.json({ ok: true });
 });
 
-// ==================== STUDENTS (ADMIN MANAGES) ====================
+// ==================== STUDENTS (ADMIN & SUPER TEACHER MANAGE) ====================
 
-app.post('/api/students', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
-  const firstName = cleanStr(req.body?.firstName, 60);
-  const lastName = cleanStr(req.body?.lastName, 60);
-  const birthYear = Number(req.body?.birthYear);
-  const birthMonth = Number(req.body?.birthMonth);
-  const birthDay = Number(req.body?.birthDay);
-  const rawPhone = cleanStr(req.body?.phone, 30);
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+app.post('/api/students', requireAuth, requireRoles('admin', 'super_teacher'), async (req: AuthRequest, res) => {
+  try {
+    const firstName = cleanStr(req.body?.firstName, 60);
+    const lastName = cleanStr(req.body?.lastName, 60);
+    const birthYear = Number(req.body?.birthYear);
+    const birthMonth = Number(req.body?.birthMonth);
+    const birthDay = Number(req.body?.birthDay);
+    const rawPhone = cleanStr(req.body?.phone, 30);
+    const rawCode = typeof req.body?.accessCode === 'string' ? req.body.accessCode.trim() : '';
 
-  if (firstName.length < 2 || lastName.length < 2) {
-    res.status(400).json({ error: "Ism va familiya kamida 2 ta harfdan iborat bo'lishi kerak." });
-    return;
-  }
-  if (!isValidBirthDate(birthYear, birthMonth, birthDay)) {
-    res.status(400).json({ error: "Tug'ilgan sana noto'g'ri." });
-    return;
-  }
-  if (!isValidUzPhone(rawPhone)) {
-    res.status(400).json({ error: "Telefon raqami noto'g'ri formatda." });
-    return;
-  }
-  if (password.length < 6) {
-    res.status(400).json({ error: "Parol kamida 6 ta belgidan iborat bo'lishi kerak." });
-    return;
-  }
+    if (firstName.length < 2 || lastName.length < 2) {
+      res.status(400).json({ error: "Ism va familiya kamida 2 ta harfdan iborat bo'lishi kerak." });
+      return;
+    }
+    if (!isValidBirthDate(birthYear, birthMonth, birthDay)) {
+      res.status(400).json({ error: "Tug'ilgan sana noto'g'ri." });
+      return;
+    }
+    if (!isValidUzPhone(rawPhone)) {
+      res.status(400).json({ error: "Telefon raqami noto'g'ri formatda." });
+      return;
+    }
 
-  const db = getDb();
-  const phone = normalizeUzPhone(rawPhone);
-  if (db.students.some((s) => s.phone === phone)) {
-    res.status(409).json({ error: "Bu telefon raqami bilan o'quvchi allaqachon mavjud." });
-    return;
+    const db = getDb();
+    const phone = normalizeUzPhone(rawPhone);
+    if (db.students.some((s) => s.phone === phone)) {
+      res.status(409).json({ error: "Bu telefon raqami bilan o'quvchi allaqachon mavjud." });
+      return;
+    }
+
+    let finalCode = '';
+    if (rawCode) {
+      if (!isValidSixDigitCode(rawCode)) {
+        res.status(400).json({ error: "Kirish kodi aynan 6 ta raqamdan iborat bo'lishi kerak." });
+        return;
+      }
+      if (await isAccessCodeInUse(db, rawCode)) {
+        res.status(409).json({
+          error: "Bu 6 xonali kod boshqa hisobda allaqachon band. Boshqa kod tanlang.",
+        });
+        return;
+      }
+      finalCode = rawCode;
+    } else {
+      finalCode = await generateUniqueAccessCode(db);
+    }
+
+    const now = new Date().toISOString();
+    const student = {
+      id: generateId('stu'),
+      studentCode: generateStudentCode(db),
+      firstName,
+      lastName,
+      fullName: `${firstName} ${lastName}`,
+      birthYear,
+      birthMonth,
+      birthDay,
+      birthDate: formatIsoDate(birthYear, birthMonth, birthDay),
+      phone,
+      accessCodeHash: await hashAccessCode(finalCode),
+      status: 'active' as const,
+      groupIds: [] as string[],
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.students.push(student);
+    logActivity(db, {
+      actorId: req.user!.id,
+      actorName: req.user!.fullName,
+      actorRole: req.user!.role,
+      action: 'STUDENT_CREATE',
+      targetType: 'student',
+      targetId: student.id,
+      details: `Yangi o'quvchi qo'shildi: ${student.fullName} (${student.studentCode})`,
+    });
+    saveDb(db);
+    broadcastChange(['students', 'activity_logs'], []);
+    res.status(201).json({ student: getStudentPublic(student), accessCode: finalCode });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || "O'quvchi qo'shishda xatolik." });
   }
-  const now = new Date().toISOString();
-  const student = {
-    id: generateId('stu'),
-    studentCode: generateStudentCode(db),
-    firstName,
-    lastName,
-    fullName: `${firstName} ${lastName}`,
-    birthYear,
-    birthMonth,
-    birthDay,
-    birthDate: formatIsoDate(birthYear, birthMonth, birthDay),
-    phone,
-    passwordHash: hashPassword(password),
-    status: 'active' as const,
-    groupIds: [] as string[],
-    createdAt: now,
-    updatedAt: now,
-  };
-  db.students.push(student);
-  logActivity(db, {
-    actorId: req.user!.id,
-    actorName: req.user!.fullName,
-    actorRole: 'admin',
-    action: 'STUDENT_CREATE',
-    targetType: 'student',
-    targetId: student.id,
-    details: `Yangi o'quvchi qo'shildi: ${student.fullName} (${student.studentCode})`,
-  });
-  saveDb(db);
-  broadcastChange(['students', 'activity_logs'], []);
-  res.status(201).json({ student: getStudentPublic(student) });
 });
 
-app.patch('/api/students/:id/status', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
+app.patch('/api/students/:id/status', requireAuth, requireRoles('admin', 'super_teacher'), (req: AuthRequest, res) => {
   const status = req.body?.status === 'suspended' ? 'suspended' : 'active';
   const db = getDb();
   const student = db.students.find((s) => s.id === req.params.id);
@@ -1121,42 +1594,61 @@ app.patch('/api/students/:id/status', requireAuth, requireRoles('admin'), (req: 
   logActivity(db, {
     actorId: req.user!.id,
     actorName: req.user!.fullName,
-    actorRole: 'admin',
+    actorRole: req.user!.role,
     action: status === 'suspended' ? 'STUDENT_SUSPEND' : 'STUDENT_REACTIVATE',
     targetType: 'student',
     targetId: student.id,
-    details: `${student.fullName} hisobi holati: ${status === 'suspended' ? "to'xtatildi" : 'faollashtirildi'}.`,
+    details: `${student.fullName} hisobi holati: ${status === 'suspended' ? 'bloklandi' : 'faollashtirildi'}.`,
   });
   saveDb(db);
   broadcastChange(['students', 'activity_logs'], [student.id]);
   res.json({ student: getStudentPublic(student) });
 });
 
-app.post('/api/students/:id/reset-password', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
-  const newPassword = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (newPassword.length < 6) {
-    res.status(400).json({ error: "Yangi parol kamida 6 ta belgidan iborat bo'lishi kerak." });
-    return;
+app.post('/api/students/:id/reset-code', requireAuth, requireRoles('admin', 'super_teacher'), async (req: AuthRequest, res) => {
+  try {
+    const db = getDb();
+    const student = db.students.find((s) => s.id === req.params.id);
+    if (!student) {
+      res.status(404).json({ error: "O'quvchi topilmadi." });
+      return;
+    }
+
+    const rawCode = typeof req.body?.accessCode === 'string' ? req.body.accessCode.trim() : '';
+    let finalCode = '';
+    if (rawCode) {
+      if (!isValidSixDigitCode(rawCode)) {
+        res.status(400).json({ error: "Yangi kirish kodi aynan 6 ta raqamdan iborat bo'lishi kerak." });
+        return;
+      }
+      if (await isAccessCodeInUse(db, rawCode, student.id)) {
+        res.status(409).json({
+          error: "Bu 6 xonali kod boshqa hisobda allaqachon ishlatilmoqda. Boshqa kod tanlang.",
+        });
+        return;
+      }
+      finalCode = rawCode;
+    } else {
+      finalCode = await generateUniqueAccessCode(db);
+    }
+
+    student.accessCodeHash = await hashAccessCode(finalCode);
+    student.updatedAt = new Date().toISOString();
+    logActivity(db, {
+      actorId: req.user!.id,
+      actorName: req.user!.fullName,
+      actorRole: req.user!.role,
+      action: 'STUDENT_CODE_RESET',
+      targetType: 'student',
+      targetId: student.id,
+      details: `${student.fullName} kirish kodi yangilandi.`,
+    });
+    saveDb(db);
+    broadcastChange(['students', 'activity_logs'], [student.id]);
+    res.json({ ok: true, accessCode: finalCode });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message || 'Kod yangilashda xatolik.' });
   }
-  const db = getDb();
-  const student = db.students.find((s) => s.id === req.params.id);
-  if (!student) {
-    res.status(404).json({ error: "O'quvchi topilmadi." });
-    return;
-  }
-  student.passwordHash = hashPassword(newPassword);
-  student.updatedAt = new Date().toISOString();
-  logActivity(db, {
-    actorId: req.user!.id,
-    actorName: req.user!.fullName,
-    actorRole: 'admin',
-    action: 'STUDENT_PASSWORD_RESET',
-    targetType: 'student',
-    targetId: student.id,
-    details: `${student.fullName} paroli administrator tomonidan yangilandi.`,
-  });
-  saveDb(db);
-  res.json({ ok: true });
 });
 
 app.delete('/api/students/:id', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
@@ -1263,7 +1755,7 @@ app.delete('/api/parents/:id', requireAuth, requireRoles('admin'), (req: AuthReq
 
 // ==================== COURSES ====================
 
-app.post('/api/courses', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.post('/api/courses', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   if (req.user!.role === 'teacher') {
     const teacher = db.teachers.find((t) => t.id === req.user!.id);
@@ -1323,7 +1815,7 @@ app.post('/api/courses', requireAuth, requireRoles('admin', 'teacher'), (req: Au
   res.status(201).json({ course });
 });
 
-app.patch('/api/courses/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.patch('/api/courses/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const course = db.courses.find((c) => c.id === req.params.id);
   if (!course) {
@@ -1362,7 +1854,7 @@ app.patch('/api/courses/:id', requireAuth, requireRoles('admin', 'teacher'), (re
       .filter(Boolean)
       .slice(0, 10);
   }
-  if (req.user!.role === 'admin' && typeof req.body?.teacherId === 'string') {
+  if ((req.user!.role === 'admin' || req.user!.role === 'super_teacher') && typeof req.body?.teacherId === 'string') {
     course.teacherId = cleanStr(req.body.teacherId, 60) || undefined;
   }
   course.updatedAt = new Date().toISOString();
@@ -1405,7 +1897,7 @@ app.delete('/api/courses/:id', requireAuth, requireRoles('admin'), (req: AuthReq
 
 // ==================== GROUPS ====================
 
-app.post('/api/groups', requireAuth, requireRoles('admin'), (req: AuthRequest, res) => {
+app.post('/api/groups', requireAuth, requireRoles('admin', 'super_teacher'), (req: AuthRequest, res) => {
   const name = cleanStr(req.body?.name, 80);
   const courseId = cleanStr(req.body?.courseId, 60);
   const teacherId = cleanStr(req.body?.teacherId, 60);
@@ -1474,7 +1966,7 @@ app.post('/api/groups', requireAuth, requireRoles('admin'), (req: AuthRequest, r
   res.status(201).json({ group });
 });
 
-app.patch('/api/groups/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.patch('/api/groups/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const group = db.groups.find((g) => g.id === req.params.id);
   if (!group) {
@@ -1486,7 +1978,7 @@ app.patch('/api/groups/:id', requireAuth, requireRoles('admin', 'teacher'), (req
     return;
   }
 
-  if (req.user!.role === 'admin') {
+  if (req.user!.role === 'admin' || req.user!.role === 'super_teacher') {
     if (typeof req.body?.name === 'string' && req.body.name.trim().length >= 2) {
       group.name = cleanStr(req.body.name, 80);
     }
@@ -1555,7 +2047,7 @@ app.delete('/api/groups/:id', requireAuth, requireRoles('admin'), (req: AuthRequ
 
 // ==================== SCHEDULES ====================
 
-app.post('/api/schedules', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.post('/api/schedules', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const groupId = cleanStr(req.body?.groupId, 60);
   const group = db.groups.find((g) => g.id === groupId);
@@ -1636,7 +2128,7 @@ app.post('/api/schedules', requireAuth, requireRoles('admin', 'teacher'), (req: 
   res.status(201).json({ schedule });
 });
 
-app.patch('/api/schedules/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.patch('/api/schedules/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const schedule = db.schedules.find((s) => s.id === req.params.id);
   if (!schedule) {
@@ -1713,7 +2205,7 @@ app.patch('/api/schedules/:id', requireAuth, requireRoles('admin', 'teacher'), (
   res.json({ schedule });
 });
 
-app.delete('/api/schedules/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.delete('/api/schedules/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const idx = db.schedules.findIndex((s) => s.id === req.params.id);
   if (idx === -1) {
@@ -1734,7 +2226,7 @@ app.delete('/api/schedules/:id', requireAuth, requireRoles('admin', 'teacher'), 
 
 // ==================== LESSONS & HOMEWORK ====================
 
-app.post('/api/lessons', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.post('/api/lessons', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const groupId = cleanStr(req.body?.groupId, 60);
   const group = db.groups.find((g) => g.id === groupId);
@@ -1815,7 +2307,7 @@ app.post('/api/lessons', requireAuth, requireRoles('admin', 'teacher'), (req: Au
   res.status(201).json({ lesson });
 });
 
-app.patch('/api/lessons/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.patch('/api/lessons/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const lesson = db.lessons.find((l) => l.id === req.params.id);
   if (!lesson) {
@@ -1845,7 +2337,7 @@ app.patch('/api/lessons/:id', requireAuth, requireRoles('admin', 'teacher'), (re
   res.json({ lesson });
 });
 
-app.delete('/api/lessons/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.delete('/api/lessons/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const idx = db.lessons.findIndex((l) => l.id === req.params.id);
   if (idx === -1) {
@@ -1866,7 +2358,7 @@ app.delete('/api/lessons/:id', requireAuth, requireRoles('admin', 'teacher'), (r
 
 // ==================== ATTENDANCE ====================
 
-app.post('/api/attendance/bulk', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.post('/api/attendance/bulk', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const groupId = cleanStr(req.body?.groupId, 60);
   const date = cleanStr(req.body?.date, 10);
@@ -1937,7 +2429,7 @@ app.post('/api/attendance/bulk', requireAuth, requireRoles('admin', 'teacher'), 
 
 // ==================== LESSON ANALYSIS (DARS TAHLILI) ====================
 
-app.post('/api/analysis', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.post('/api/analysis', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const studentId = cleanStr(req.body?.studentId, 60);
   const groupId = cleanStr(req.body?.groupId, 60);
@@ -1999,7 +2491,7 @@ app.post('/api/analysis', requireAuth, requireRoles('admin', 'teacher'), (req: A
   res.status(201).json({ analysis: record });
 });
 
-app.delete('/api/analysis/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.delete('/api/analysis/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const idx = db.lesson_analysis.findIndex((a) => a.id === req.params.id);
   if (idx === -1) {
@@ -2019,7 +2511,7 @@ app.delete('/api/analysis/:id', requireAuth, requireRoles('admin', 'teacher'), (
 
 // ==================== PAYMENTS (ADMIN OR AUTHORIZED TEACHER; STUDENTS READ-ONLY) ====================
 
-app.post('/api/payments', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.post('/api/payments', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   if (req.user!.role === 'teacher') {
     const teacher = db.teachers.find((t) => t.id === req.user!.id);
@@ -2098,7 +2590,7 @@ app.post('/api/payments', requireAuth, requireRoles('admin', 'teacher'), (req: A
   res.status(201).json({ payment });
 });
 
-app.patch('/api/payments/:id', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.patch('/api/payments/:id', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   if (req.user!.role === 'teacher') {
     const teacher = db.teachers.find((t) => t.id === req.user!.id);
@@ -2172,7 +2664,7 @@ app.delete('/api/payments/:id', requireAuth, requireRoles('admin'), (req: AuthRe
 
 // ==================== NOTIFICATIONS & PARENT CONTACT ====================
 
-app.post('/api/notifications', requireAuth, requireRoles('admin', 'teacher'), (req: AuthRequest, res) => {
+app.post('/api/notifications', requireAuth, requireRoles('admin', 'super_teacher', 'teacher'), (req: AuthRequest, res) => {
   const db = getDb();
   const type: NotificationType = [
     'schedule_new',
@@ -2196,7 +2688,7 @@ app.post('/api/notifications', requireAuth, requireRoles('admin', 'teacher'), (r
   }
 
   let recipientRole: UserRole | 'all' = 'all';
-  if (['admin', 'teacher', 'student', 'all'].includes(req.body?.recipientRole)) {
+  if (['admin', 'super_teacher', 'teacher', 'student', 'all'].includes(req.body?.recipientRole)) {
     recipientRole = req.body.recipientRole;
   }
   const groupId = cleanStr(req.body?.groupId, 60) || undefined;

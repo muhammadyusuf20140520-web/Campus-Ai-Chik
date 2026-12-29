@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -11,10 +11,13 @@ import {
   Layers,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   UserCheck,
+  UserX,
   Users,
 } from 'lucide-react';
 import {
@@ -27,15 +30,20 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../context/AppContext.tsx';
+import { useTheme } from '../context/ThemeContext.tsx';
 import { useI18n } from '../i18n/index.tsx';
 import { apiRequest } from '../lib/api.ts';
 import {
   UZ_MONTHS,
   formatMoney,
+  formatUzDate,
   formatUzDateTime,
   formatUzPhoneInput,
 } from '../lib/format.ts';
-import type { GroupRecord, PublicTeacher, TeacherPermissions } from '../shared/types.ts';
+import type { AccessCodeSummary, GroupRecord } from '../shared/types.ts';
+import { AccessCodeRevealModal } from '../components/AccessCodeRevealModal.tsx';
+import { SixDigitCodeInput } from '../components/SixDigitCodeInput.tsx';
+import { TeacherManagementSection } from '../components/TeacherManagementSection.tsx';
 import { DashboardShell, type SidebarNavItem } from '../components/dashboard/DashboardShell.tsx';
 import {
   AttendanceSection,
@@ -57,9 +65,18 @@ import {
 } from '../components/ui.tsx';
 
 export function AdminDashboard() {
-  const { snapshot, token, refreshDashboard, refreshPublicOverview, showToast, unreadCount } =
-    useApp();
+  const {
+    user,
+    setSession,
+    snapshot,
+    token,
+    refreshDashboard,
+    refreshPublicOverview,
+    showToast,
+    unreadCount,
+  } = useApp();
   const { t } = useI18n();
+  const { theme, isLight } = useTheme();
   const [section, setSection] = useState('overview');
 
   const teachers = snapshot?.teachers || [];
@@ -70,11 +87,12 @@ export function AdminDashboard() {
   const payments = snapshot?.payments || [];
   const logs = snapshot?.activity_logs || [];
   const attendance = snapshot?.attendance || [];
+  const accessCodes = snapshot?.access_codes || [];
 
   const navItems: SidebarNavItem[] = [
     { key: 'overview', label: t('dash.overview'), icon: LayoutDashboard },
-    { key: 'teachers', label: t('dash.teachers'), icon: UserCheck, badge: teachers.length },
-    { key: 'students', label: t('dash.students'), icon: GraduationCap, badge: students.length },
+    { key: 'teachers', label: 'Ustozlar boshqaruvi', icon: UserCheck, badge: teachers.length },
+    { key: 'students', label: "O'quvchilar", icon: GraduationCap, badge: students.length },
     { key: 'parents', label: t('dash.parents'), icon: Phone },
     { key: 'courses', label: t('dash.courses'), icon: BookOpen, badge: courses.length },
     { key: 'groups', label: t('dash.groups'), icon: Layers, badge: groups.length },
@@ -82,27 +100,48 @@ export function AdminDashboard() {
     { key: 'attendance', label: t('dash.attendance'), icon: Users },
     { key: 'payments', label: t('dash.payments'), icon: CreditCard },
     { key: 'notifications', label: t('dash.notifications'), icon: Bell, badge: unreadCount },
+    { key: 'access-codes', label: 'Kirish kodlari', icon: KeyRound, badge: accessCodes.length },
     { key: 'logs', label: t('dash.logs'), icon: Activity },
   ];
 
-  // Teacher modal state
-  const [teacherModal, setTeacherModal] = useState(false);
-  const [editingTeacher, setEditingTeacher] = useState<PublicTeacher | null>(null);
-  const [tFullName, setTFullName] = useState('');
-  const [tUsername, setTUsername] = useState('');
-  const [tPhone, setTPhone] = useState('+998 ');
-  const [tSpecialty, setTSpecialty] = useState('');
-  const [tPassword, setTPassword] = useState('');
-  const [tPerms, setTPerms] = useState<TeacherPermissions>({
-    canViewParents: false,
-    canManageCourses: false,
-    canManageSchedules: true,
-    canManagePayments: false,
-  });
+  // One-time access code reveal modal
+  const [revealed, setRevealed] = useState<{
+    title: string;
+    accountName: string;
+    roleLabel: string;
+    code: string;
+    note?: string;
+  } | null>(null);
 
-  // Reset password modal
-  const [resetTarget, setResetTarget] = useState<{ type: 'teacher' | 'student'; id: string; name: string } | null>(null);
-  const [newPassword, setNewPassword] = useState('');
+  // Access code list filters
+  const [codeSearch, setCodeSearch] = useState('');
+  const [codeRoleFilter, setCodeRoleFilter] = useState<'all' | 'admin' | 'super_teacher' | 'teacher' | 'student'>('all');
+
+  // Reset code modal (student / teacher quick reset from Students or Access Codes tab)
+  const [resetTarget, setResetTarget] = useState<{
+    type: 'teacher' | 'student';
+    id: string;
+    name: string;
+    roleLabel: string;
+  } | null>(null);
+  const [resetUseAuto, setResetUseAuto] = useState(true);
+  const [resetCustomCode, setResetCustomCode] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetSaving, setResetSaving] = useState(false);
+
+  // Admin own 6-digit access code & profile state
+  const [adminFullName, setAdminFullName] = useState(user?.fullName || '');
+  const [adminUsername, setAdminUsername] = useState(user?.username || '');
+  const [adminCurrentCode, setAdminCurrentCode] = useState('');
+  const [adminUseAutoCode, setAdminUseAutoCode] = useState(false);
+  const [adminNewCode, setAdminNewCode] = useState('');
+  const [adminSecError, setAdminSecError] = useState('');
+  const [adminSecSaving, setAdminSecSaving] = useState(false);
+
+  useEffect(() => {
+    setAdminFullName(user?.fullName || '');
+    setAdminUsername(user?.username || '');
+  }, [user?.fullName, user?.username]);
 
   // Student modal
   const [studentModal, setStudentModal] = useState(false);
@@ -112,7 +151,10 @@ export function AdminDashboard() {
   const [sMonth, setSMonth] = useState('1');
   const [sDay, setSDay] = useState('1');
   const [sPhone, setSPhone] = useState('+998 ');
-  const [sPassword, setSPassword] = useState('');
+  const [sUseAutoCode, setSUseAutoCode] = useState(true);
+  const [sCustomCode, setSCustomCode] = useState('');
+  const [studentSaving, setStudentSaving] = useState(false);
+  const [studentError, setStudentError] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
 
   // Parent modal
@@ -162,78 +204,149 @@ export function AdminDashboard() {
     { name: t('dash.groups'), soni: groups.length },
   ];
 
-  // Handlers: Teacher
-  const saveTeacher = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      if (editingTeacher) {
-        await apiRequest(`/api/teachers/${editingTeacher.id}`, {
-          method: 'PATCH',
-          body: { fullName: tFullName, phone: tPhone, specialty: tSpecialty, permissions: tPerms },
-          token,
-        });
-        showToast('Ustoz ma’lumotlari yangilandi.', 'success');
-      } else {
-        await apiRequest('/api/teachers', {
-          method: 'POST',
-          body: {
-            fullName: tFullName,
-            username: tUsername,
-            phone: tPhone,
-            specialty: tSpecialty,
-            password: tPassword,
-            permissions: tPerms,
-          },
-          token,
-        });
-        showToast('Yangi ustoz hisobi yaratildi.', 'success');
-      }
-      setTeacherModal(false);
-      await refreshDashboard();
-      await refreshPublicOverview();
-    } catch (err) {
-      showToast((err as Error).message, 'error');
-    }
+  const roleLabelUz = (role: AccessCodeSummary['role']) => {
+    if (role === 'admin') return 'Administrator';
+    if (role === 'super_teacher') return 'Kursning katta ustozi';
+    if (role === 'teacher') return 'Ustoz';
+    return "O'quvchi";
   };
 
-  const toggleTeacherStatus = async (t: PublicTeacher) => {
-    try {
-      await apiRequest(`/api/teachers/${t.id}/status`, {
-        method: 'PATCH',
-        body: { status: t.status === 'active' ? 'suspended' : 'active' },
-        token,
-      });
-      showToast(t.status === 'active' ? "Ustoz hisobi to'xtatildi." : 'Ustoz faollashtirildi.', 'info');
-      await refreshDashboard();
-      await refreshPublicOverview();
-    } catch (err) {
-      showToast((err as Error).message, 'error');
-    }
+  const filteredAccessCodes = useMemo(() => {
+    const q = codeSearch.trim().toLowerCase();
+    return accessCodes.filter((item) => {
+      if (codeRoleFilter !== 'all' && item.role !== codeRoleFilter) return false;
+      if (!q) return true;
+      return (
+        item.fullName.toLowerCase().includes(q) ||
+        item.identifier.toLowerCase().includes(q) ||
+        roleLabelUz(item.role).toLowerCase().includes(q)
+      );
+    });
+  }, [accessCodes, codeSearch, codeRoleFilter]);
+
+  const roleBadgeClass = (role: AccessCodeSummary['role']) => {
+    if (role === 'admin') return 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35';
+    if (role === 'super_teacher') return 'bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-500/35';
+    if (role === 'teacher') return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/35';
+    return 'bg-slate-500/12 text-slate-700 dark:text-slate-300 border-slate-400/40 dark:border-slate-500/30';
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
+  // Handlers: Reset 6-digit access code
+  const handleResetAccessCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetTarget) return;
+    setResetError('');
+    if (!resetUseAuto && !/^\d{6}$/.test(resetCustomCode)) {
+      setResetError('6 xonali raqamli kod kiriting yoki avtomatik yaratishni tanlang.');
+      return;
+    }
+    setResetSaving(true);
     try {
       const endpoint =
         resetTarget.type === 'teacher'
-          ? `/api/teachers/${resetTarget.id}/reset-password`
-          : `/api/students/${resetTarget.id}/reset-password`;
-      await apiRequest(endpoint, { method: 'POST', body: { password: newPassword }, token });
+          ? `/api/teachers/${resetTarget.id}/reset-code`
+          : `/api/students/${resetTarget.id}/reset-code`;
+      const res = await apiRequest<{ ok: boolean; accessCode: string }>(endpoint, {
+        method: 'POST',
+        body: resetUseAuto ? { autoGenerate: true } : { accessCode: resetCustomCode },
+        token,
+      });
+      const target = resetTarget;
       setResetTarget(null);
-      setNewPassword('');
-      showToast(`${resetTarget.name} paroli yangilandi.`, 'success');
+      setResetCustomCode('');
+      setResetUseAuto(true);
+      setRevealed({
+        title: 'Kirish kodi yangilandi',
+        accountName: target.name,
+        roleLabel: target.roleLabel,
+        code: res.accessCode,
+      });
+      showToast(`${target.name} uchun yangi 6 xonali kod yaratildi.`, 'success');
       await refreshDashboard();
     } catch (err) {
-      showToast((err as Error).message, 'error');
+      setResetError((err as Error).message);
+    } finally {
+      setResetSaving(false);
+    }
+  };
+
+  const handleAdminCodeChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminSecError('');
+    const cleanUsername = adminUsername.trim().toLowerCase();
+    const cleanFullName = adminFullName.trim();
+    if (cleanFullName.length < 3) {
+      setAdminSecError("To'liq ism va familiya kamida 3 ta belgidan iborat bo'lsin.");
+      return;
+    }
+    if (!/^[a-z0-9._-]{3,40}$/.test(cleanUsername)) {
+      setAdminSecError("Identifikator 3–40 ta lotin harfi, raqam yoki nuqta/chiziqchadan iborat bo'lsin.");
+      return;
+    }
+    if (!/^\d{6}$/.test(adminCurrentCode)) {
+      setAdminSecError('Joriy 6 xonali kirish kodingizni kiriting.');
+      return;
+    }
+    if (!adminUseAutoCode) {
+      if (!/^\d{6}$/.test(adminNewCode)) {
+        setAdminSecError('Yangi 6 xonali kirish kodini kiriting yoki avtomatik yaratishni tanlang.');
+        return;
+      }
+      if (adminNewCode === adminCurrentCode) {
+        setAdminSecError('Yangi kod joriy koddan farq qilishi kerak.');
+        return;
+      }
+    }
+    setAdminSecSaving(true);
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        token: string;
+        user: NonNullable<typeof user>;
+        accessCode: string;
+      }>('/api/admin/change-code', {
+        method: 'POST',
+        body: {
+          fullName: cleanFullName,
+          username: cleanUsername,
+          currentCode: adminCurrentCode,
+          ...(adminUseAutoCode ? { autoGenerate: true } : { newCode: adminNewCode }),
+        },
+        token,
+      });
+      setSession(res.token, res.user);
+      setAdminCurrentCode('');
+      setAdminNewCode('');
+      setAdminUseAutoCode(false);
+      setRevealed({
+        title: 'Administrator kirish kodi yangilandi',
+        accountName: res.user.fullName,
+        roleLabel: 'Administrator',
+        code: res.accessCode,
+        note: "Avvalgi barcha sessiyalar tugatildi. Yangi 6 xonali kod faqat bir marta ko'rsatilmoqda — uni xavfsiz joyda saqlang.",
+      });
+      showToast('Administrator kirish kodi muvaffaqiyatli yangilandi.', 'success');
+    } catch (err) {
+      setAdminSecError((err as Error).message);
+    } finally {
+      setAdminSecSaving(false);
     }
   };
 
   // Handlers: Student
   const saveStudent = async (e: React.FormEvent) => {
     e.preventDefault();
+    setStudentError('');
+    if (!sUseAutoCode && !/^\d{6}$/.test(sCustomCode)) {
+      setStudentError('6 xonali kirish kodini kiriting yoki avtomatik yaratishni tanlang.');
+      return;
+    }
+    setStudentSaving(true);
     try {
-      await apiRequest('/api/students', {
+      const res = await apiRequest<{
+        student: { fullName: string };
+        accessCode: string;
+      }>('/api/students', {
         method: 'POST',
         body: {
           firstName: sFirstName,
@@ -242,7 +355,7 @@ export function AdminDashboard() {
           birthMonth: Number(sMonth),
           birthDay: Number(sDay),
           phone: sPhone,
-          password: sPassword,
+          ...(sUseAutoCode ? {} : { accessCode: sCustomCode }),
         },
         token,
       });
@@ -250,12 +363,22 @@ export function AdminDashboard() {
       setSFirstName('');
       setSLastName('');
       setSPhone('+998 ');
-      setSPassword('');
-      showToast("O'quvchi qo'shildi.", 'success');
+      setSUseAutoCode(true);
+      setSCustomCode('');
+      setRevealed({
+        title: "O'quvchi hisobi yaratildi",
+        accountName: res.student.fullName,
+        roleLabel: "O'quvchi",
+        code: res.accessCode,
+      });
+      showToast("O'quvchi qo'shildi va 6 xonali kirish kodi yaratildi.", 'success');
       await refreshDashboard();
       await refreshPublicOverview();
     } catch (err) {
+      setStudentError((err as Error).message);
       showToast((err as Error).message, 'error');
+    } finally {
+      setStudentSaving(false);
     }
   };
 
@@ -347,39 +470,42 @@ export function AdminDashboard() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 glass-panel rounded-2xl p-6">
-              <h3 className="font-display text-lg font-semibold text-white">
+              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                 Platforma ko'rsatkichlari
               </h3>
               <div className="mt-4 h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={overviewChart}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                    <XAxis dataKey="name" stroke="#94A3B8" fontSize={12} />
-                    <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={12} />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke={isLight ? 'rgba(15,23,42,0.10)' : 'rgba(148,163,184,0.14)'}
+                    />
+                    <XAxis dataKey="name" stroke={theme.textMuted} fontSize={12} />
+                    <YAxis allowDecimals={false} stroke={theme.textMuted} fontSize={12} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#071210',
-                        border: '1px solid rgba(148,163,184,0.2)',
+                        backgroundColor: isLight ? '#FFFFFF' : theme.bgElevated,
+                        border: `1px solid ${theme.surfaceBorderStrong}`,
                         borderRadius: '12px',
-                        color: '#F8FAFC',
+                        color: theme.textPrimary,
                       }}
                     />
-                    <Bar dataKey="soni" fill="#14B8A6" radius={[8, 8, 0, 0]} />
+                    <Bar dataKey="soni" fill={theme.accent1} radius={[10, 10, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
             <div className="lg:col-span-5 glass-panel rounded-2xl p-6">
-              <h3 className="font-display text-lg font-semibold text-white">Tezkor amallar</h3>
+              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">Tezkor amallar</h3>
               <div className="mt-4 space-y-2.5">
                 <button
                   type="button"
                   onClick={() => setSection('teachers')}
                   className={`${secondaryBtnCls} w-full justify-start`}
                 >
-                  <UserCheck className="w-4 h-4 text-emerald-400" />
-                  Ustoz qo'shish va ruxsatlarni sozlash
+                  <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  Ustozlar boshqaruvi va katta ustoz tayinlash
                 </button>
                 <button
                   type="button"
@@ -394,7 +520,7 @@ export function AdminDashboard() {
                   onClick={() => setSection('groups')}
                   className={`${secondaryBtnCls} w-full justify-start`}
                 >
-                  <Layers className="w-4 h-4 text-teal-400" />
+                  <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                   Guruh yaratish va o'quvchi biriktirish
                 </button>
                 <button
@@ -402,8 +528,16 @@ export function AdminDashboard() {
                   onClick={() => setSection('payments')}
                   className={`${secondaryBtnCls} w-full justify-start`}
                 >
-                  <CreditCard className="w-4 h-4 text-emerald-400" />
+                  <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   To'lovlarni boshqarish
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSection('access-codes')}
+                  className={`${secondaryBtnCls} w-full justify-start`}
+                >
+                  <KeyRound className="w-4 h-4 text-amber-400" />
+                  Kirish kodlari boshqaruvi
                 </button>
               </div>
             </div>
@@ -411,152 +545,15 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {section === 'teachers' && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="font-display text-2xl font-semibold text-white">{t('dash.teachers')}</h2>
-              <p className="text-sm text-slate-400">
-                Ustoz login va parollarini faqat administrator yaratadi va o'zgartiradi.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingTeacher(null);
-                setTFullName('');
-                setTUsername('');
-                setTPhone('+998 ');
-                setTSpecialty('');
-                setTPassword('');
-                setTPerms({
-                  canViewParents: false,
-                  canManageCourses: false,
-                  canManageSchedules: true,
-                  canManagePayments: false,
-                });
-                setTeacherModal(true);
-              }}
-              className={primaryBtnCls}
-            >
-              <Plus className="w-4 h-4" />
-              {t('btn.add')}
-            </button>
-          </div>
-
-          {teachers.length === 0 ? (
-            <EmptyState
-              title={t('common.noData')}
-              description="Birinchi ustoz hisobini yarating va unga login, parol hamda kerakli ruxsatlarni bering."
-            />
-          ) : (
-            <div className="glass-panel rounded-2xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-start">
-                  <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
-                    <tr>
-                      <th className="px-5 py-3.5 font-medium">{t('role.teacher')}</th>
-                      <th className="px-5 py-3.5 font-medium">{t('auth.username')}</th>
-                      <th className="px-5 py-3.5 font-medium">Yo'nalish</th>
-                      <th className="px-5 py-3.5 font-medium">Ruxsatlar</th>
-                      <th className="px-5 py-3.5 font-medium">Holat</th>
-                      <th className="px-5 py-3.5 font-medium text-end">Amallar</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    {teachers.map((tr) => {
-                      const permsList = [
-                        tr.permissions.canManageSchedules ? t('dash.schedules') : null,
-                        tr.permissions.canManageCourses ? t('dash.courses') : null,
-                        tr.permissions.canViewParents ? t('dash.parents') : null,
-                        tr.permissions.canManagePayments ? t('dash.payments') : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ');
-                      return (
-                        <tr key={tr.id} className="hover:bg-white/[0.02]">
-                          <td className="px-5 py-4">
-                            <div className="font-semibold text-white">{tr.fullName}</div>
-                            <div className="text-xs text-slate-400 font-mono">{tr.phone || '—'}</div>
-                          </td>
-                          <td className="px-5 py-4 font-mono text-emerald-300">@{tr.username}</td>
-                          <td className="px-5 py-4 text-slate-300">{tr.specialty}</td>
-                          <td className="px-5 py-4 text-xs text-slate-300">
-                            {permsList || 'Faqat darslar'}
-                          </td>
-                          <td className="px-5 py-4">
-                            <span
-                              className={`text-xs font-medium ${
-                                tr.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
-                              }`}
-                            >
-                              {tr.status === 'active' ? t('status.active') : t('status.suspended')}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4 text-end whitespace-nowrap space-x-3 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingTeacher(tr);
-                                setTFullName(tr.fullName);
-                                setTUsername(tr.username);
-                                setTPhone(tr.phone || '+998 ');
-                                setTSpecialty(tr.specialty);
-                                setTPerms(tr.permissions);
-                                setTeacherModal(true);
-                              }}
-                              className="text-emerald-400 hover:text-emerald-300 cursor-pointer"
-                            >
-                              {t('btn.edit')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResetTarget({ type: 'teacher', id: tr.id, name: tr.fullName });
-                                setNewPassword('');
-                              }}
-                              className="text-amber-400 hover:text-amber-300 cursor-pointer"
-                            >
-                              {t('auth.password')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleTeacherStatus(tr)}
-                              className="text-amber-400 hover:text-amber-300 cursor-pointer"
-                            >
-                              {tr.status === 'active' ? t('status.suspended') : t('status.active')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await apiRequest(`/api/teachers/${tr.id}`, { method: 'DELETE', token });
-                                showToast("Ustoz o'chirildi.", 'info');
-                                await refreshDashboard();
-                                await refreshPublicOverview();
-                              }}
-                              className="text-rose-400 hover:text-rose-300 cursor-pointer"
-                            >
-                              {t('btn.delete')}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      {section === 'teachers' && <TeacherManagementSection isAdmin />}
 
       {section === 'students' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.students')}</h2>
+            <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.students')}</h2>
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={studentSearch}
@@ -567,7 +564,10 @@ export function AdminDashboard() {
               </div>
               <button
                 type="button"
-                onClick={() => setStudentModal(true)}
+                onClick={() => {
+                  setStudentError('');
+                  setStudentModal(true);
+                }}
                 className={primaryBtnCls}
               >
                 <Plus className="w-4 h-4" />
@@ -585,7 +585,7 @@ export function AdminDashboard() {
             <div className="glass-panel rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-start">
-                  <thead className="border-b border-slate-800/80 text-xs text-slate-400 bg-white/[0.02]">
+                  <thead className="border-b border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 bg-slate-900/[0.03] dark:bg-white/[0.02]">
                     <tr>
                       <th className="px-5 py-3.5 font-medium">ID</th>
                       <th className="px-5 py-3.5 font-medium">{t('role.student')}</th>
@@ -595,21 +595,21 @@ export function AdminDashboard() {
                       <th className="px-5 py-3.5 font-medium text-end">Amallar</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60">
+                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
                     {filteredStudents.map((s) => (
-                      <tr key={s.id} className="hover:bg-white/[0.02]">
-                        <td className="px-5 py-3.5 font-mono text-emerald-300 tabular-nums">
+                      <tr key={s.id} className="hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.02]">
+                        <td className="px-5 py-3.5 font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
                           {s.studentCode}
                         </td>
-                        <td className="px-5 py-3.5 font-semibold text-white">{s.fullName}</td>
-                        <td className="px-5 py-3.5 font-mono text-slate-300">{s.phone}</td>
-                        <td className="px-5 py-3.5 font-mono text-slate-400 tabular-nums">
+                        <td className="px-5 py-3.5 font-semibold text-slate-900 dark:text-white">{s.fullName}</td>
+                        <td className="px-5 py-3.5 font-mono text-slate-600 dark:text-slate-300">{s.phone}</td>
+                        <td className="px-5 py-3.5 font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                           {s.birthDate}
                         </td>
                         <td className="px-5 py-3.5">
                           <span
                             className={`text-xs font-medium ${
-                              s.status === 'active' ? 'text-emerald-400' : 'text-rose-400'
+                              s.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >
                             {s.status === 'active' ? t('status.active') : t('status.suspended')}
@@ -619,36 +619,63 @@ export function AdminDashboard() {
                           <button
                             type="button"
                             onClick={() => {
-                              setResetTarget({ type: 'student', id: s.id, name: s.fullName });
-                              setNewPassword('');
-                            }}
-                            className="text-amber-400 hover:text-amber-300 cursor-pointer"
-                          >
-                            {t('auth.password')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await apiRequest(`/api/students/${s.id}/status`, {
-                                method: 'PATCH',
-                                body: { status: s.status === 'active' ? 'suspended' : 'active' },
-                                token,
+                              setResetTarget({
+                                type: 'student',
+                                id: s.id,
+                                name: s.fullName,
+                                roleLabel: "O'quvchi",
                               });
-                              await refreshDashboard();
+                              setResetUseAuto(true);
+                              setResetCustomCode('');
+                              setResetError('');
                             }}
-                            className="text-amber-400 hover:text-amber-300 cursor-pointer"
+                            className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 cursor-pointer"
                           >
-                            {s.status === 'active' ? t('status.suspended') : t('status.active')}
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Kod yangilash
                           </button>
                           <button
                             type="button"
                             onClick={async () => {
-                              await apiRequest(`/api/students/${s.id}`, { method: 'DELETE', token });
-                              showToast("O'quvchi o'chirildi.", 'info');
-                              await refreshDashboard();
-                              await refreshPublicOverview();
+                              try {
+                                await apiRequest(`/api/students/${s.id}/status`, {
+                                  method: 'PATCH',
+                                  body: { status: s.status === 'active' ? 'suspended' : 'active' },
+                                  token,
+                                });
+                                showToast(
+                                  s.status === 'active'
+                                    ? "O'quvchi hisobi bloklandi."
+                                    : "O'quvchi hisobi faollashtirildi.",
+                                  'info',
+                                );
+                                await refreshDashboard();
+                              } catch (err) {
+                                showToast((err as Error).message, 'error');
+                              }
                             }}
-                            className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                            className={`inline-flex items-center gap-1 cursor-pointer ${
+                              s.status === 'active'
+                                ? 'text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300'
+                                : 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300'
+                            }`}
+                          >
+                            <UserX className="w-3.5 h-3.5" />
+                            {s.status === 'active' ? 'Hisobni bloklash' : 'Hisobni faollashtirish'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await apiRequest(`/api/students/${s.id}`, { method: 'DELETE', token });
+                                showToast("O'quvchi o'chirildi.", 'info');
+                                await refreshDashboard();
+                                await refreshPublicOverview();
+                              } catch (err) {
+                                showToast((err as Error).message, 'error');
+                              }
+                            }}
+                            className="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:text-rose-300 cursor-pointer"
                           >
                             {t('btn.delete')}
                           </button>
@@ -667,10 +694,10 @@ export function AdminDashboard() {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-white">
+              <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">
                 {t('dash.parents')}
               </h2>
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 Faqat ruxsat berilgan ustozlar bu telefon raqamlarini ko'rishi mumkin.
               </p>
             </div>
@@ -706,8 +733,8 @@ export function AdminDashboard() {
                   <div key={p.id} className="glass-panel rounded-2xl p-5 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-semibold text-white">{p.fullName}</div>
-                        <div className="text-xs text-slate-400">
+                        <div className="font-semibold text-slate-900 dark:text-white">{p.fullName}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
                           {p.relationship} · O'quvchi: {stu?.fullName || '—'}
                         </div>
                       </div>
@@ -723,10 +750,10 @@ export function AdminDashboard() {
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <div className="font-mono text-sm text-emerald-300">{p.phone}</div>
-                    {p.notes && <div className="text-xs text-slate-400">{p.notes}</div>}
+                    <div className="font-mono text-sm text-emerald-700 dark:text-emerald-300">{p.phone}</div>
+                    {p.notes && <div className="text-xs text-slate-500 dark:text-slate-400">{p.notes}</div>}
                     {p.lastContactedAt && (
-                      <div className="text-xs text-emerald-400 font-mono">
+                      <div className="text-xs text-emerald-600 dark:text-emerald-400 font-mono">
                         So'nggi bog'lanish: {formatUzDateTime(p.lastContactedAt)}
                       </div>
                     )}
@@ -744,8 +771,8 @@ export function AdminDashboard() {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-white">{t('dash.groups')}</h2>
-              <p className="text-sm text-slate-400">
+              <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.groups')}</h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 Kurs, ustoz va o'quvchilarni yagona guruhga biriktirish.
               </p>
             </div>
@@ -783,16 +810,16 @@ export function AdminDashboard() {
                   <div key={g.id} className="glass-panel rounded-2xl p-6 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="font-display text-xl font-semibold text-white">{g.name}</h3>
-                        <div className="text-xs text-slate-400">{crs?.name || '—'}</div>
+                        <h3 className="font-display text-xl font-semibold text-slate-900 dark:text-white">{g.name}</h3>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{crs?.name || '—'}</div>
                       </div>
-                      <span className="font-mono text-xs text-emerald-300 tabular-nums">
+                      <span className="font-mono text-xs text-emerald-700 dark:text-emerald-300 tabular-nums">
                         {g.studentIds.length} o'quvchi
                       </span>
                     </div>
-                    <div className="text-sm text-slate-300">Ustoz: {tch?.fullName || '—'}</div>
-                    <div className="text-xs text-slate-400">Xona: {g.room}</div>
-                    <div className="pt-3 border-t border-slate-800/70 flex gap-2">
+                    <div className="text-sm text-slate-600 dark:text-slate-300">Ustoz: {tch?.fullName || '—'}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">Xona: {g.room}</div>
+                    <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/70 flex gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -835,11 +862,279 @@ export function AdminDashboard() {
       {section === 'payments' && <PaymentsSection canManage />}
       {section === 'notifications' && <NotificationsSection canSend />}
 
+      {section === 'access-codes' && (
+        <div className="space-y-8">
+          <div>
+            <div className="flex items-center gap-2.5 text-amber-400 mb-1">
+              <ShieldCheck className="w-5 h-5" />
+              <span className="text-xs font-medium uppercase tracking-wider">Yagona kirish tizimi</span>
+            </div>
+            <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">Kirish kodlari</h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Barcha 6 xonali kirish kodlari xavfsiz shifrlangan holda saqlanadi. Ro'yxatda ochiq
+              kodlar ko'rsatilmaydi — kerak bo'lsa yangi kod yarating.
+            </p>
+          </div>
+
+          {/* Centralized metadata table */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5 p-1 rounded-xl glass-panel border border-slate-200/80 dark:border-slate-800/80">
+                {(
+                  [
+                    ['all', 'Barchasi'],
+                    ['admin', 'Administrator'],
+                    ['super_teacher', 'Kursning katta ustozi'],
+                    ['teacher', 'Ustoz'],
+                    ['student', "O'quvchi"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setCodeRoleFilter(key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      codeRoleFilter === key
+                        ? 'primary-gradient text-white shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={codeSearch}
+                  onChange={(e) => setCodeSearch(e.target.value)}
+                  placeholder="Ism yoki ID bo'yicha qidirish..."
+                  className={`${inputCls} ps-9`}
+                />
+              </div>
+            </div>
+
+            {filteredAccessCodes.length === 0 ? (
+              <EmptyState
+                title={t('common.noData')}
+                description="Tanlangan filtr bo'yicha kirish hisoblari topilmadi."
+              />
+            ) : (
+              <div className="glass-panel rounded-2xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-start">
+                    <thead className="border-b border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 bg-slate-900/[0.03] dark:bg-white/[0.02]">
+                      <tr>
+                        <th className="px-5 py-3.5 font-medium">Foydalanuvchi</th>
+                        <th className="px-5 py-3.5 font-medium">Rol</th>
+                        <th className="px-5 py-3.5 font-medium">Identifikator</th>
+                        <th className="px-5 py-3.5 font-medium">Holat</th>
+                        <th className="px-5 py-3.5 font-medium">Yaratilgan sana</th>
+                        <th className="px-5 py-3.5 font-medium">So'nggi kirish</th>
+                        <th className="px-5 py-3.5 font-medium text-end">Amal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
+                      {filteredAccessCodes.map((entry) => (
+                        <tr key={`${entry.role}-${entry.id}`} className="hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.02]">
+                          <td className="px-5 py-3.5 font-semibold text-slate-900 dark:text-white">{entry.fullName}</td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs border whitespace-nowrap ${roleBadgeClass(
+                                entry.role,
+                              )}`}
+                            >
+                              {roleLabelUz(entry.role)}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-emerald-700 dark:text-emerald-300">
+                            {entry.identifier}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`text-xs font-medium ${
+                                entry.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {entry.status === 'active' ? 'Faol' : 'Bloklangan'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {formatUzDate(entry.createdAt)}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {entry.lastLoginAt ? formatUzDateTime(entry.lastLoginAt) : '—'}
+                          </td>
+                          <td className="px-5 py-3.5 text-end whitespace-nowrap text-xs">
+                            {entry.role === 'admin' ? (
+                              <span className="text-slate-500 dark:text-slate-400">Quyida yangilang</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetTarget({
+                                    type: entry.role === 'student' ? 'student' : 'teacher',
+                                    id: entry.id,
+                                    name: entry.fullName,
+                                    roleLabel: roleLabelUz(entry.role),
+                                  });
+                                  setResetUseAuto(true);
+                                  setResetCustomCode('');
+                                  setResetError('');
+                                }}
+                                className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-700 dark:text-amber-300 cursor-pointer"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                Kod yangilash
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Admin own 6-digit access code rotation */}
+          <div className="max-w-2xl space-y-4 pt-2">
+            <h3 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+              Administrator 6 xonali kirish kodini yangilash
+            </h3>
+            {user?.id === 'env_admin' ? (
+              <div className="glass-panel rounded-2xl p-6 space-y-3 border border-amber-500/30">
+                <div className="flex items-start gap-3 text-amber-900 dark:text-amber-200">
+                  <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
+                  <div className="space-y-1.5 text-sm leading-relaxed">
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      Kirish kodi server muhiti orqali boshqarilmoqda
+                    </p>
+                    <p className="text-slate-600 dark:text-slate-300">
+                      Administrator 6 xonali kodi{' '}
+                      <span className="font-mono text-amber-700 dark:text-amber-300">ADMIN_ACCESS_CODE</span> muhit
+                      o'zgaruvchisida o'rnatilgan. Uni yangilash uchun{' '}
+                      <span className="font-medium text-slate-900 dark:text-white">Settings → Secrets</span> bo'limidan
+                      qiymatni o'zgartiring.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleAdminCodeChange}
+                className="glass-panel rounded-2xl p-6 sm:p-7 space-y-5"
+              >
+                {adminSecError && (
+                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+                    {adminSecError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Field label="To'liq ism va familiya" required>
+                    <input
+                      type="text"
+                      value={adminFullName}
+                      onChange={(e) => setAdminFullName(e.target.value)}
+                      placeholder="Bosh Administrator"
+                      className={inputCls}
+                    />
+                  </Field>
+                  <Field label="Identifikator" required>
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      value={adminUsername}
+                      onChange={(e) => setAdminUsername(e.target.value)}
+                      placeholder="admin"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </Field>
+                </div>
+
+                <div className="border-t border-slate-200/80 dark:border-slate-800/80 pt-5 space-y-5">
+                  <div className="space-y-2 text-center">
+                    <div className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                      Joriy 6 xonali kirish kodi
+                    </div>
+                    <SixDigitCodeInput
+                      value={adminCurrentCode}
+                      onChange={setAdminCurrentCode}
+                      disabled={adminSecSaving}
+                      idPrefix="admin-current-code"
+                    />
+                  </div>
+
+                  <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/60">
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setAdminUseAutoCode(false)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                          !adminUseAutoCode
+                            ? 'theme-nav-active border font-semibold'
+                            : 'border-slate-300/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        O'zim kiritaman
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminUseAutoCode(true);
+                          setAdminNewCode('');
+                        }}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                          adminUseAutoCode
+                            ? 'theme-nav-active border font-semibold'
+                            : 'border-slate-300/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        Avtomatik yaratish
+                      </button>
+                    </div>
+
+                    {!adminUseAutoCode && (
+                      <div className="space-y-2 text-center pt-1">
+                        <div className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                          Yangi 6 xonali kirish kodi
+                        </div>
+                        <SixDigitCodeInput
+                          value={adminNewCode}
+                          onChange={setAdminNewCode}
+                          disabled={adminSecSaving}
+                          idPrefix="admin-new-code"
+                        />
+                      </div>
+                    )}
+                    {adminUseAutoCode && (
+                      <p className="text-xs text-center text-emerald-700 dark:text-emerald-300/90">
+                        Tizim takrorlanmaydigan 6 xonali tasodifiy kod yaratadi va uni bir marta ko'rsatadi.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button type="submit" disabled={adminSecSaving} className={primaryBtnCls}>
+                    <KeyRound className="w-4 h-4" />
+                    {adminSecSaving ? t('common.loading') : 'Kod yangilash'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
       {section === 'logs' && (
         <div className="space-y-6">
           <div>
-            <h2 className="font-display text-2xl font-semibold text-white">{t('dash.logs')}</h2>
-            <p className="text-sm text-slate-400">
+            <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.logs')}</h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               Tizimdagi muhim ma'muriy va foydalanuvchi amallarining xavfsiz qaydlari.
             </p>
           </div>
@@ -849,19 +1144,19 @@ export function AdminDashboard() {
               description="Tizimdagi barcha muhim amallar avtomatik shu yerda yoziladi."
             />
           ) : (
-            <div className="glass-panel rounded-2xl divide-y divide-slate-800/60">
+            <div className="glass-panel rounded-2xl divide-y divide-slate-200/70 dark:divide-slate-800/60">
               {logs.map((log) => (
                 <div
                   key={log.id}
                   className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
                 >
                   <div>
-                    <div className="text-white">
+                    <div className="text-slate-900 dark:text-white">
                       <span className="font-medium">{log.actorName}</span>{' '}
-                      <span className="text-slate-400">({log.actorRole})</span> — {log.details}
+                      <span className="text-slate-500 dark:text-slate-400">({log.actorRole})</span> — {log.details}
                     </div>
                   </div>
-                  <div className="font-mono text-xs text-slate-500 whitespace-nowrap tabular-nums">
+                  <div className="font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
                     {formatUzDateTime(log.createdAt)}
                   </div>
                 </div>
@@ -871,126 +1166,90 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Teacher Modal */}
-      <Modal
-        open={teacherModal}
-        onClose={() => setTeacherModal(false)}
-        title={editingTeacher ? 'Ustoz ruxsatlarini tahrirlash' : 'Yangi ustoz yaratish'}
-      >
-        <form onSubmit={saveTeacher} className="space-y-4">
-          <Field label="To'liq ism va familiya" required>
-            <input
-              type="text"
-              value={tFullName}
-              onChange={(e) => setTFullName(e.target.value)}
-              className={inputCls}
-            />
-          </Field>
-          {!editingTeacher && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Login (lotin harflar)" required>
-                <input
-                  type="text"
-                  value={tUsername}
-                  onChange={(e) => setTUsername(e.target.value)}
-                  placeholder="ustoz_ali"
-                  className={inputCls}
-                />
-              </Field>
-              <Field label="Boshlang'ich parol" required>
-                <input
-                  type="password"
-                  value={tPassword}
-                  onChange={(e) => setTPassword(e.target.value)}
-                  placeholder="Kamida 6 ta belgi"
-                  className={inputCls}
-                />
-              </Field>
-            </div>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Telefon">
-              <input
-                type="tel"
-                value={tPhone}
-                onChange={(e) => setTPhone(formatUzPhoneInput(e.target.value))}
-                className={`${inputCls} font-mono`}
-              />
-            </Field>
-            <Field label="Mutaxassisligi">
-              <input
-                type="text"
-                value={tSpecialty}
-                onChange={(e) => setTSpecialty(e.target.value)}
-                placeholder="Sun'iy intellekt / Robototexnika"
-                className={inputCls}
-              />
-            </Field>
-          </div>
-
-          <div className="pt-2 space-y-2.5">
-            <div className="text-sm font-medium text-slate-200">Ruxsatlar</div>
-            {(
-              [
-                ['canManageSchedules', 'Dars jadvalini yaratish va tahrirlash'],
-                ['canManageCourses', 'Kurslarni yaratish va tahrirlash'],
-                ['canViewParents', "Ota-ona telefon raqamlarini ko'rish va aloqa qaydi"],
-                ['canManagePayments', "Oylik to'lovlarni belgilash va yangilash"],
-              ] as [keyof TeacherPermissions, string][]
-            ).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-3 text-sm text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={tPerms[key]}
-                  onChange={(e) => setTPerms((p) => ({ ...p, [key]: e.target.checked }))}
-                  className="w-4 h-4 rounded accent-emerald-500"
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-
-          <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setTeacherModal(false)} className={secondaryBtnCls}>
-              {t('btn.cancel')}
-            </button>
-            <button type="submit" className={primaryBtnCls}>
-              {t('btn.save')}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Reset Password Modal */}
+      {/* Reset 6-digit Access Code Modal */}
       <Modal
         open={Boolean(resetTarget)}
-        onClose={() => setResetTarget(null)}
-        title={`Parolni yangilash: ${resetTarget?.name || ''}`}
+        onClose={() => {
+          setResetTarget(null);
+          setResetCustomCode('');
+          setResetUseAuto(true);
+          setResetError('');
+        }}
+        title={`Kod yangilash: ${resetTarget?.name || ''}`}
       >
-        <form onSubmit={handleResetPassword} className="space-y-4">
-          <div className="flex items-start gap-3 rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200">
+        <form onSubmit={handleResetAccessCode} className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-900 dark:text-amber-200">
             <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              Parol shifrlangan holda saqlanadi. Avvalgi sessiyalar xavfsizlik uchun avtomatik
-              tugatiladi.
+              Yangi 6 xonali kod shifrlangan holda saqlanadi. Eski kod va avvalgi sessiyalar
+              avtomatik bekor qilinadi.
             </span>
           </div>
-          <Field label="Yangi parol" required>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Kamida 6 ta belgi"
-              className={inputCls}
-            />
-          </Field>
-          <div className="flex justify-end gap-3">
-            <button type="button" onClick={() => setResetTarget(null)} className={secondaryBtnCls}>
+          {resetError && (
+            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+              {resetError}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setResetUseAuto(true);
+                setResetCustomCode('');
+              }}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                resetUseAuto
+                  ? 'theme-nav-active border font-semibold'
+                  : 'border-slate-300/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Avtomatik yaratish
+            </button>
+            <button
+              type="button"
+              onClick={() => setResetUseAuto(false)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                !resetUseAuto
+                  ? 'theme-nav-active border font-semibold'
+                  : 'border-slate-300/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              O'zim kiritaman
+            </button>
+          </div>
+          {!resetUseAuto ? (
+            <div className="space-y-2 text-center">
+              <div className="text-xs text-slate-500 dark:text-slate-400">Olti xonali kodni kiriting</div>
+              <SixDigitCodeInput
+                value={resetCustomCode}
+                onChange={setResetCustomCode}
+                disabled={resetSaving}
+                idPrefix="admin-reset-target"
+                autoFocus
+              />
+            </div>
+          ) : (
+            <p className="text-xs text-center text-emerald-700 dark:text-emerald-300/90">
+              Tizim noyob 6 xonali kod yaratadi va uni bir marta ekranda ko'rsatadi.
+            </p>
+          )}
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setResetTarget(null);
+                setResetCustomCode('');
+                setResetUseAuto(true);
+                setResetError('');
+              }}
+              disabled={resetSaving}
+              className={secondaryBtnCls}
+            >
               {t('btn.cancel')}
             </button>
-            <button type="submit" className={primaryBtnCls}>
-              <KeyRound className="w-4 h-4" />
-              {t('btn.save')}
+            <button type="submit" disabled={resetSaving} className={primaryBtnCls}>
+              <RefreshCw className="w-4 h-4" />
+              {resetSaving ? t('common.loading') : 'Kod yangilash'}
             </button>
           </div>
         </form>
@@ -1003,6 +1262,11 @@ export function AdminDashboard() {
         title="Yangi o'quvchi qo'shish"
       >
         <form onSubmit={saveStudent} className="space-y-4">
+          {studentError && (
+            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+              {studentError}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Ism" required>
               <input
@@ -1060,21 +1324,61 @@ export function AdminDashboard() {
               className={`${inputCls} font-mono`}
             />
           </Field>
-          <Field label="Kirish paroli" required>
-            <input
-              type="password"
-              value={sPassword}
-              onChange={(e) => setSPassword(e.target.value)}
-              placeholder="Kamida 6 ta belgi"
-              className={inputCls}
-            />
-          </Field>
+          <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-900/[0.04] dark:bg-[#050D0B]/70 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Kirish kodi (6 xonali)</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSUseAutoCode(true);
+                    setSCustomCode('');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs border cursor-pointer ${
+                    sUseAutoCode
+                      ? 'theme-nav-active border font-semibold'
+                      : 'border-slate-300/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Avtomatik
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSUseAutoCode(false)}
+                  className={`px-2.5 py-1 rounded-lg text-xs border cursor-pointer ${
+                    !sUseAutoCode
+                      ? 'theme-nav-active border font-semibold'
+                      : 'border-slate-300/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Qo'lda kiritish
+                </button>
+              </div>
+            </div>
+            {sUseAutoCode ? (
+              <p className="text-xs text-emerald-700 dark:text-emerald-300/90">
+                Saqlashdan so'ng o'quvchi uchun noyob 6 xonali kirish kodi yaratilib bir marta ko'rsatiladi.
+              </p>
+            ) : (
+              <SixDigitCodeInput
+                value={sCustomCode}
+                onChange={setSCustomCode}
+                disabled={studentSaving}
+                idPrefix="admin-new-student-code"
+              />
+            )}
+          </div>
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setStudentModal(false)} className={secondaryBtnCls}>
+            <button
+              type="button"
+              onClick={() => setStudentModal(false)}
+              disabled={studentSaving}
+              className={secondaryBtnCls}
+            >
               {t('btn.cancel')}
             </button>
-            <button type="submit" className={primaryBtnCls}>
-              {t('btn.save')}
+            <button type="submit" disabled={studentSaving} className={primaryBtnCls}>
+              {studentSaving ? t('common.loading') : t('btn.save')}
             </button>
           </div>
         </form>
@@ -1201,14 +1505,14 @@ export function AdminDashboard() {
             />
           </Field>
           <Field label="Guruhga biriktiriladigan o'quvchilar">
-            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-800 bg-[#050D0B] p-3 space-y-2">
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-900/[0.04] dark:bg-[#050D0B] p-3 space-y-2">
               {students.length === 0 ? (
-                <div className="text-xs text-slate-500">Hozircha o'quvchilar yo'q.</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Hozircha o'quvchilar yo'q.</div>
               ) : (
                 students.map((s) => (
                   <label
                     key={s.id}
-                    className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer"
+                    className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200 cursor-pointer"
                   >
                     <input
                       type="checkbox"
@@ -1222,7 +1526,7 @@ export function AdminDashboard() {
                     />
                     <span>
                       {s.fullName}{' '}
-                      <span className="font-mono text-xs text-slate-400">{s.studentCode}</span>
+                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{s.studentCode}</span>
                     </span>
                   </label>
                 ))
@@ -1239,6 +1543,15 @@ export function AdminDashboard() {
           </div>
         </form>
       </Modal>
+      <AccessCodeRevealModal
+        open={Boolean(revealed)}
+        onClose={() => setRevealed(null)}
+        title={revealed?.title || 'Kirish kodi'}
+        accountName={revealed?.accountName || ''}
+        roleLabel={revealed?.roleLabel || ''}
+        accessCode={revealed?.code || ''}
+        note={revealed?.note}
+      />
     </DashboardShell>
   );
 }

@@ -23,17 +23,17 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-emerald-950/80 bg-[#040908]/78 backdrop-blur-2xl">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 h-16 flex items-center justify-between gap-6">
+    <header className="sticky top-0 z-40 border-b theme-header transition-colors duration-200">
+      <div className="mx-auto max-w-7xl px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
         <button
           type="button"
           onClick={() => handleNav('home')}
-          className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer hover:text-emerald-200 transition-colors"
+          className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
         >
           AI PARK
         </button>
 
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+        <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
           {navItems.map((item) => {
             const active = page === item.page;
             return (
@@ -42,12 +42,14 @@ export function Navbar() {
                 type="button"
                 onClick={() => handleNav(item.page)}
                 className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active ? 'text-white' : 'text-slate-300 hover:text-white'
+                  active
+                    ? 'text-slate-900 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {item.label}
                 {active && (
-                  <span className="absolute inset-x-0 -bottom-[21px] h-[2px] bg-gradient-to-r from-emerald-400 via-teal-400 to-amber-400" />
+                  <span className="absolute inset-x-0 -bottom-[21px] h-[2px] theme-accent-line rounded-full" />
                 )}
               </button>
             );
@@ -58,10 +60,10 @@ export function Navbar() {
           <LanguageSwitcher compact />
           <button
             type="button"
-            onClick={() => handleNav(user ? 'dashboard' : 'teacher-login')}
-            className={primaryBtnCls}
+            onClick={() => handleNav(user ? 'dashboard' : 'login')}
+            className={`${primaryBtnCls} accent-glow`}
           >
-            {user ? t('nav.dashboard') : t('nav.login')}
+            {user ? t('nav.dashboard') : 'Kirish'}
           </button>
         </div>
 
@@ -71,7 +73,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={t('nav.menu')}
-            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-2 rounded-lg text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/5 dark:hover:bg-white/5 cursor-pointer"
           >
             {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
@@ -79,22 +81,22 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="dropdown-enter md:hidden border-t border-emerald-950/80 bg-[#06110E]/95 backdrop-blur-2xl px-5 py-4 space-y-2">
+        <div className="dropdown-enter md:hidden border-t theme-sidebar px-5 py-4 space-y-2">
           {navItems.map((item) => (
             <button
               key={item.page}
               type="button"
               onClick={() => handleNav(item.page)}
-              className={`block w-full text-start px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              className={`block w-full text-start px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
                 page === item.page
-                  ? 'bg-emerald-500/20 text-white'
-                  : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                  ? 'theme-nav-active border font-semibold'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {item.label}
             </button>
           ))}
-          <div className="pt-2 border-t border-slate-800/80 flex flex-col gap-2">
+          <div className="pt-2 border-t border-slate-200/80 dark:border-white/10 flex flex-col gap-2">
             {user ? (
               <button
                 type="button"
@@ -114,10 +116,10 @@ export function Navbar() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleNav('teacher-login')}
-                  className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/5 cursor-pointer"
+                  onClick={() => handleNav('login')}
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/20 px-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-900/5 dark:hover:bg-white/5 cursor-pointer"
                 >
-                  {t('hero.ctaTeacher')}
+                  Kirish
                 </button>
               </>
             )}

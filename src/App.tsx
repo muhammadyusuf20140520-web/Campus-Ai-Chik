@@ -1,12 +1,14 @@
 import { AppProvider, useApp } from './context/AppContext.tsx';
+import { ThemeProvider } from './context/ThemeContext.tsx';
 import { I18nProvider } from './i18n/index.tsx';
+import type { CampusTheme } from './lib/themeEngine.ts';
 import { AmbientBackdrop } from './components/AmbientBackdrop.tsx';
 import { Navbar } from './components/Navbar.tsx';
 import { Footer } from './components/Footer.tsx';
 import { ToastStack } from './components/ui.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { AboutPage, ContactPage, CoursesPage } from './pages/PublicPages.tsx';
-import { AdminLoginPage, StudentRegisterPage, TeacherLoginPage } from './pages/AuthPages.tsx';
+import { AccessCodeLoginPage, StudentRegisterPage } from './pages/AuthPages.tsx';
 import { AdminDashboard } from './pages/AdminDashboard.tsx';
 import { TeacherDashboard } from './pages/TeacherDashboard.tsx';
 import { StudentDashboard } from './pages/StudentDashboard.tsx';
@@ -21,7 +23,7 @@ function AppRouter() {
       <div className="relative min-h-screen page-enter">
         <AmbientBackdrop />
         {user.role === 'admin' && <AdminDashboard />}
-        {user.role === 'teacher' && <TeacherDashboard />}
+        {(user.role === 'super_teacher' || user.role === 'teacher') && <TeacherDashboard />}
         {user.role === 'student' && <StudentDashboard />}
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </div>
@@ -37,10 +39,11 @@ function AppRouter() {
         {page === 'about' && <AboutPage />}
         {page === 'courses' && <CoursesPage />}
         {page === 'contact' && <ContactPage />}
-        {page === 'teacher-login' && <TeacherLoginPage />}
+        {(page === 'login' || page === 'teacher-login' || page === 'admin-login') && (
+          <AccessCodeLoginPage />
+        )}
         {page === 'student-register' && <StudentRegisterPage />}
-        {page === 'admin-login' && <AdminLoginPage />}
-        {page === 'dashboard' && !user && <TeacherLoginPage />}
+        {page === 'dashboard' && !user && <AccessCodeLoginPage />}
       </main>
       <Footer />
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
@@ -48,12 +51,14 @@ function AppRouter() {
   );
 }
 
-export default function App() {
+export default function App({ initialTheme }: { initialTheme: CampusTheme }) {
   return (
-    <I18nProvider>
-      <AppProvider>
-        <AppRouter />
-      </AppProvider>
-    </I18nProvider>
+    <ThemeProvider initialTheme={initialTheme}>
+      <I18nProvider>
+        <AppProvider>
+          <AppRouter />
+        </AppProvider>
+      </I18nProvider>
+    </ThemeProvider>
   );
 }

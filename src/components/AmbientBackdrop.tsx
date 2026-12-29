@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useTheme } from '../context/ThemeContext.tsx';
 
 interface Particle {
   x: number;
@@ -7,15 +8,41 @@ interface Particle {
   vy: number;
   r: number;
   alpha: number;
-  warm: boolean;
+  alt: boolean;
 }
 
+const ORB_LAYOUTS: Array<[string, string, string]> = [
+  [
+    '-top-36 -left-28 w-[500px] h-[500px]',
+    'top-1/4 -right-32 w-[460px] h-[460px]',
+    '-bottom-40 left-1/3 w-[440px] h-[440px]',
+  ],
+  [
+    '-top-28 right-1/4 w-[520px] h-[520px]',
+    'bottom-1/4 -left-32 w-[440px] h-[440px]',
+    '-bottom-32 -right-24 w-[460px] h-[460px]',
+  ],
+  [
+    '-top-40 left-1/4 w-[480px] h-[480px]',
+    'top-1/3 -left-28 w-[420px] h-[420px]',
+    '-bottom-36 right-1/4 w-[460px] h-[460px]',
+  ],
+  [
+    'top-10 -left-24 w-[460px] h-[460px]',
+    '-top-32 -right-20 w-[500px] h-[500px]',
+    '-bottom-44 left-1/2 -translate-x-1/2 w-[520px] h-[420px]',
+  ],
+];
+
 /**
- * Lightweight hardware-accelerated emerald & gold ambient starlight backdrop.
- * Automatically disables animation when user prefers reduced motion.
+ * Dynamic multi-layer atmospheric backdrop driven by the visit's active theme.
+ * Combines radial light orbs, geometric patterns, subtle 3D-inspired SVG orbits,
+ * and a lightweight hardware-accelerated constellation canvas.
  */
 export function AmbientBackdrop() {
+  const { theme } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [orbACls, orbBCls, orbCCls] = ORB_LAYOUTS[theme.orbLayout];
 
   useEffect(() => {
     const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -39,15 +66,15 @@ export function AmbientBackdrop() {
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const count = width < 768 ? 22 : 44;
+      const count = width < 768 ? 20 : 40;
       particles = Array.from({ length: count }, (_, idx) => ({
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.2,
-        vy: (Math.random() - 0.5) * 0.2,
-        r: Math.random() * 1.5 + 0.6,
-        alpha: Math.random() * 0.36 + 0.14,
-        warm: idx % 4 === 0,
+        vx: (Math.random() - 0.5) * 0.22,
+        vy: (Math.random() - 0.5) * 0.22,
+        r: Math.random() * 1.6 + 0.6,
+        alpha: Math.random() * (theme.mode === 'light' ? 0.28 : 0.38) + 0.14,
+        alt: idx % 3 === 0,
       }));
     };
 
@@ -65,9 +92,7 @@ export function AmbientBackdrop() {
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = p.warm
-          ? `rgba(252, 211, 77, ${p.alpha})`
-          : `rgba(110, 231, 183, ${p.alpha})`;
+        ctx.fillStyle = `${p.alt ? theme.particle2 : theme.particle1}${p.alpha})`;
         ctx.fill();
 
         for (let j = i + 1; j < particles.length; j += 1) {
@@ -79,10 +104,7 @@ export function AmbientBackdrop() {
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle =
-              p.warm || q.warm
-                ? `rgba(245, 158, 11, ${(1 - dist / 130) * 0.08})`
-                : `rgba(16, 185, 129, ${(1 - dist / 130) * 0.09})`;
+            ctx.strokeStyle = `${theme.lineColor}${(1 - dist / 130) * (theme.mode === 'light' ? 0.1 : 0.09)})`;
             ctx.lineWidth = 0.7;
             ctx.stroke();
           }
@@ -99,15 +121,56 @@ export function AmbientBackdrop() {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', init);
     };
-  }, []);
+  }, [theme]);
 
   return (
     <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">
-      <div className="absolute inset-0 cyber-grid" />
-      <div className="absolute -top-32 -left-24 w-[460px] h-[460px] rounded-full bg-emerald-500/18 blur-[125px] orb-float-a" />
-      <div className="absolute top-1/4 -right-28 w-[430px] h-[430px] rounded-full bg-amber-500/14 blur-[130px] orb-float-b" />
-      <div className="absolute -bottom-36 left-1/3 w-[400px] h-[400px] rounded-full bg-teal-500/12 blur-[125px] subtle-glow-pulse" />
-      <canvas ref={canvasRef} className="w-full h-full opacity-85" />
+      {/* Dynamic architectural geometric pattern */}
+      <div className={`absolute inset-0 pattern-${theme.pattern}`} />
+
+      {/* Multi-layer radial lighting orbs */}
+      <div
+        className={`absolute rounded-full blur-[125px] orb-float-a ${orbACls}`}
+        style={{ background: theme.orb1 }}
+      />
+      <div
+        className={`absolute rounded-full blur-[130px] orb-float-b ${orbBCls}`}
+        style={{ background: theme.orb2 }}
+      />
+      <div
+        className={`absolute rounded-full blur-[125px] subtle-glow-pulse ${orbCCls}`}
+        style={{ background: theme.orb3 }}
+      />
+
+      {/* Subtle abstract 3D-inspired orbital wireframe */}
+      <svg
+        viewBox="0 0 800 800"
+        className="absolute -top-44 -right-44 w-[680px] h-[680px] opacity-[0.14] slow-spin"
+        fill="none"
+      >
+        <ellipse
+          cx="400"
+          cy="400"
+          rx="320"
+          ry="135"
+          transform="rotate(24 400 400)"
+          stroke={theme.accent1}
+          strokeWidth="1"
+        />
+        <ellipse
+          cx="400"
+          cy="400"
+          rx="270"
+          ry="110"
+          transform="rotate(-38 400 400)"
+          stroke={theme.accent2}
+          strokeWidth="0.9"
+        />
+        <circle cx="400" cy="400" r="190" stroke={theme.accent3} strokeWidth="0.7" strokeDasharray="6 10" />
+      </svg>
+
+      {/* Lightweight animated particle constellation */}
+      <canvas ref={canvasRef} className="w-full h-full opacity-90" />
     </div>
   );
 }
