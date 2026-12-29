@@ -33,6 +33,7 @@ import {
 } from '../lib/format.ts';
 import { DashboardShell, type SidebarNavItem } from '../components/dashboard/DashboardShell.tsx';
 import { NotificationsSection } from '../components/dashboard/SharedSections.tsx';
+import { StudentConnectCard } from '../components/StudentConnectCard.tsx';
 import { EmptyState, MetricBlock } from '../components/ui.tsx';
 
 export function StudentDashboard() {
@@ -146,10 +147,12 @@ export function StudentDashboard() {
             </div>
           )}
 
-          {groups.length === 0 && (
+          <StudentConnectCard />
+
+          {groups.length === 0 && teachers.length === 0 && (
             <EmptyState
-              title="Siz hali guruhga biriktirilmagansiz"
-              description="Administrator sizni mos kurs va guruhga biriktirishi bilan dars jadvali, darslar va ustoz ma'lumotlari avtomatik ko'rinadi."
+              title="Siz hali ustoz yoki guruhga biriktirilmagansiz"
+              description="Ustozingiz bergan 6 belgili ulanish kodini yuqorida kiriting yoki administrator sizni mos guruhga biriktirishini kuting."
             />
           )}
         </div>
@@ -194,6 +197,7 @@ export function StudentDashboard() {
               </div>
             </div>
           </div>
+          <StudentConnectCard />
         </div>
       )}
 

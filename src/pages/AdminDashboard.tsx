@@ -9,6 +9,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Layers,
+  Link2,
   Phone,
   Plus,
   RefreshCw,
@@ -42,6 +43,7 @@ import {
 } from '../lib/format.ts';
 import type { AccessCodeSummary, GroupRecord } from '../shared/types.ts';
 import { AccessCodeRevealModal } from '../components/AccessCodeRevealModal.tsx';
+import { ConnectionCodesSection } from '../components/ConnectionCodesSection.tsx';
 import { SixDigitCodeInput } from '../components/SixDigitCodeInput.tsx';
 import { TeacherManagementSection } from '../components/TeacherManagementSection.tsx';
 import { DashboardShell, type SidebarNavItem } from '../components/dashboard/DashboardShell.tsx';
@@ -88,6 +90,7 @@ export function AdminDashboard() {
   const logs = snapshot?.activity_logs || [];
   const attendance = snapshot?.attendance || [];
   const accessCodes = snapshot?.access_codes || [];
+  const connectionCodes = snapshot?.connection_codes || [];
 
   const navItems: SidebarNavItem[] = [
     { key: 'overview', label: t('dash.overview'), icon: LayoutDashboard },
@@ -100,6 +103,7 @@ export function AdminDashboard() {
     { key: 'attendance', label: t('dash.attendance'), icon: Users },
     { key: 'payments', label: t('dash.payments'), icon: CreditCard },
     { key: 'notifications', label: t('dash.notifications'), icon: Bell, badge: unreadCount },
+    { key: 'connection-codes', label: 'Ulanish kodlari', icon: Link2, badge: connectionCodes.length },
     { key: 'access-codes', label: 'Kirish kodlari', icon: KeyRound, badge: accessCodes.length },
     { key: 'logs', label: t('dash.logs'), icon: Activity },
   ];
@@ -533,6 +537,14 @@ export function AdminDashboard() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setSection('connection-codes')}
+                  className={`${secondaryBtnCls} w-full justify-start`}
+                >
+                  <Link2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  Ustoz–o'quvchi ulanish kodlari
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSection('access-codes')}
                   className={`${secondaryBtnCls} w-full justify-start`}
                 >
@@ -861,6 +873,8 @@ export function AdminDashboard() {
       {section === 'attendance' && <AttendanceSection canManage />}
       {section === 'payments' && <PaymentsSection canManage />}
       {section === 'notifications' && <NotificationsSection canSend />}
+
+      {section === 'connection-codes' && <ConnectionCodesSection isAdmin />}
 
       {section === 'access-codes' && (
         <div className="space-y-8">

@@ -9,6 +9,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   LineChart,
+  Link2,
   Phone,
   Search,
   Send,
@@ -20,6 +21,7 @@ import { useI18n } from '../i18n/index.tsx';
 import { apiRequest } from '../lib/api.ts';
 import { formatUzDate, formatUzDateTime } from '../lib/format.ts';
 import type { PublicStudent, StudentAlert } from '../shared/types.ts';
+import { ConnectionCodesSection } from '../components/ConnectionCodesSection.tsx';
 import { TeacherManagementSection } from '../components/TeacherManagementSection.tsx';
 import { DashboardShell, type SidebarNavItem } from '../components/dashboard/DashboardShell.tsx';
 import {
@@ -70,6 +72,8 @@ export function TeacherDashboard() {
   const alerts = snapshot?.alerts || [];
   const schedules = snapshot?.schedules || [];
   const notifications = snapshot?.notifications || [];
+  const connectionCodes = snapshot?.connection_codes || [];
+  const connections = snapshot?.connections || [];
 
   const navItems: SidebarNavItem[] = [
     { key: 'overview', label: t('dash.overview'), icon: LayoutDashboard },
@@ -77,6 +81,7 @@ export function TeacherDashboard() {
       ? [{ key: 'teachers', label: 'Ustozlar boshqaruvi', icon: UserCheck, badge: teachers.length }]
       : []),
     { key: 'students', label: isSuperTeacher ? "O'quvchilar" : t('dash.myStudents'), icon: GraduationCap, badge: students.length },
+    { key: 'connection-codes', label: 'Ulanish kodlari', icon: Link2, badge: connectionCodes.length },
     { key: 'courses', label: t('dash.courses'), icon: BookOpen },
     { key: 'schedules', label: t('dash.schedules'), icon: Calendar },
     { key: 'lessons', label: t('dash.lessons'), icon: ClipboardCheck },
@@ -218,11 +223,19 @@ export function TeacherDashboard() {
                 >
                   Jadvalni ko'rish
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setSection('connection-codes')}
+                  className={secondaryBtnCls}
+                >
+                  <Link2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  Ulanish kodi yaratish
+                </button>
                 {isSuperTeacher && (
                   <button
                     type="button"
                     onClick={() => setSection('teachers')}
-                    className={`${secondaryBtnCls} sm:col-span-2`}
+                    className={secondaryBtnCls}
                   >
                     <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     Ustozlar boshqaruvi
@@ -246,31 +259,52 @@ export function TeacherDashboard() {
 
       {isSuperTeacher && section === 'teachers' && <TeacherManagementSection isAdmin={false} />}
 
+      {section === 'connection-codes' && (
+        <ConnectionCodesSection isSuperTeacher={isSuperTeacher} />
+      )}
+
       {section === 'students' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{t('dash.myStudents')}</h2>
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('common.search')}
-                className={`${inputCls} ps-9`}
-              />
+            <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setSection('connection-codes')}
+                className={secondaryBtnCls}
+              >
+                <Link2 className="w-4 h-4" />
+                Ulanish kodi
+              </button>
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t('common.search')}
+                  className={`${inputCls} ps-9`}
+                />
+              </div>
             </div>
           </div>
 
           {filteredStudents.length === 0 ? (
             <EmptyState
               title={t('common.noData')}
-              description="Administrator sizning guruhingizga o'quvchilarni biriktirishi bilan ular shu yerda ko'rinadi."
+              description="Ulanish kodini yarating va o'quvchiga yuboring yoki administrator sizning guruhingizga o'quvchilarni biriktirsin."
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredStudents.map((s) => {
                 const studentGroups = groups.filter((g) => g.studentIds.includes(s.id));
+                const viaCode = connections.some((c) => c.studentId === s.id);
+                const sourceLabel =
+                  viaCode && studentGroups.length > 0
+                    ? 'Kod + Guruh'
+                    : viaCode
+                      ? 'Kod orqali'
+                      : 'Guruh';
                 return (
                   <button
                     key={s.id}
@@ -278,15 +312,20 @@ export function TeacherDashboard() {
                     onClick={() => setSelectedStudent(s)}
                     className="text-start glass-panel glass-panel-hover rounded-2xl p-5 cursor-pointer space-y-2"
                   >
-                    <div className="font-mono text-xs text-emerald-700 dark:text-emerald-300 tabular-nums">
-                      {s.studentCode}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-mono text-xs text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        {s.studentCode}
+                      </div>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+                        {sourceLabel}
+                      </span>
                     </div>
                     <div className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                       {s.fullName}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">{s.phone}</div>
                     <div className="text-xs text-slate-600 dark:text-slate-300">
-                      Guruh: {studentGroups.map((g) => g.name).join(', ') || '—'}
+                      Guruh: {studentGroups.map((g) => g.name).join(', ') || 'Guruhsiz'}
                     </div>
                   </button>
                 );

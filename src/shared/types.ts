@@ -115,6 +115,37 @@ export interface ParentContactRecord {
   updatedAt: string;
 }
 
+export type ConnectionCodeUsageType = 'single' | 'multi';
+export type ConnectionCodeStatus = 'active' | 'used' | 'revoked';
+
+export interface ConnectionCodeRecord {
+  id: string;
+  code: string;
+  teacherId: string;
+  groupId?: string;
+  note: string;
+  usageType: ConnectionCodeUsageType;
+  maxUses: number;
+  usedCount: number;
+  usedByStudentIds: string[];
+  expiresAt?: string;
+  status: ConnectionCodeStatus;
+  createdById: string;
+  createdByRole: UserRole;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeacherStudentConnectionRecord {
+  id: string;
+  teacherId: string;
+  studentId: string;
+  groupId?: string;
+  codeId: string;
+  code: string;
+  connectedAt: string;
+}
+
 export interface CourseRecord {
   id: string;
   name: string;
@@ -324,6 +355,8 @@ export interface DatabaseSchema {
   payments: PaymentRecord[];
   notifications: NotificationRecord[];
   activity_logs: ActivityLogRecord[];
+  connection_codes: ConnectionCodeRecord[];
+  connections: TeacherStudentConnectionRecord[];
 }
 
 export interface PublicCourseView extends CourseRecord {
@@ -373,4 +406,6 @@ export interface DashboardSnapshot {
   activity_logs: ActivityLogRecord[];
   alerts: StudentAlert[];
   access_codes?: AccessCodeSummary[];
+  connection_codes?: ConnectionCodeRecord[];
+  connections?: TeacherStudentConnectionRecord[];
 }

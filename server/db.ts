@@ -22,6 +22,8 @@ function createEmptyDb(): DatabaseSchema {
     payments: [],
     notifications: [],
     activity_logs: [],
+    connection_codes: [],
+    connections: [],
   };
 }
 
@@ -49,6 +51,22 @@ function migrateDb(raw: Partial<DatabaseSchema>): DatabaseSchema {
     ...s,
     accessCodeHash: s.accessCodeHash || '',
   }));
+
+  db.connection_codes = Array.isArray(raw.connection_codes)
+    ? raw.connection_codes.map((c) => ({
+        ...c,
+        code: typeof c.code === 'string' ? c.code.trim().toUpperCase() : '',
+        note: typeof c.note === 'string' ? c.note : '',
+        usageType: c.usageType === 'multi' ? 'multi' : 'single',
+        maxUses: Number.isFinite(c.maxUses) && c.maxUses >= 1 ? Math.floor(c.maxUses) : 1,
+        usedCount: Number.isFinite(c.usedCount) && c.usedCount >= 0 ? Math.floor(c.usedCount) : 0,
+        usedByStudentIds: Array.isArray(c.usedByStudentIds) ? c.usedByStudentIds : [],
+        status:
+          c.status === 'used' || c.status === 'revoked' ? c.status : 'active',
+      }))
+    : [];
+
+  db.connections = Array.isArray(raw.connections) ? raw.connections : [];
 
   return db;
 }

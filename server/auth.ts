@@ -16,6 +16,25 @@ export function generateRandomSixDigitCode(): string {
   return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
+// Unambiguous uppercase alphanumeric alphabet (excludes 0/O and 1/I)
+const CONNECTION_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function normalizeConnectionCode(raw: string): string {
+  return raw.replace(/\s|-/g, '').trim().toUpperCase();
+}
+
+export function isValidConnectionCode(code: string): boolean {
+  return /^[A-HJ-NP-Z2-9]{6}$/.test(code);
+}
+
+export function generateRandomConnectionCode(): string {
+  let out = '';
+  for (let i = 0; i < 6; i += 1) {
+    out += CONNECTION_CODE_ALPHABET[crypto.randomInt(0, CONNECTION_CODE_ALPHABET.length)];
+  }
+  return out;
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');

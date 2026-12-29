@@ -6,9 +6,12 @@ import { createServer as createViteServer } from 'vite';
 import {
   checkLoginRateLimit,
   generateId,
+  generateRandomConnectionCode,
   generateRandomSixDigitCode,
   hashAccessCode,
+  isValidConnectionCode,
   isValidSixDigitCode,
+  normalizeConnectionCode,
   recordLoginFailure,
   recordLoginSuccess,
   signToken,
@@ -34,6 +37,8 @@ import type {
   AccessCodeSummary,
   AttendanceRecord,
   AttendanceStatus,
+  ConnectionCodeRecord,
+  ConnectionCodeUsageType,
   CourseRecord,
   DashboardSnapshot,
   DayOfWeek,
@@ -54,6 +59,7 @@ import type {
   StudentAlert,
   TeacherPermissions,
   TeacherRecord,
+  TeacherStudentConnectionRecord,
   UserRole,
 } from './src/shared/types.ts';
 
@@ -215,6 +221,58 @@ async function generateUniqueAccessCode(db: ReturnType<typeof getDb>): Promise<s
     }
   }
   throw new Error("Unikal 6 xonali kirish kodi yaratib bo'lmadi. Qayta urinib ko'ring.");
+}
+
+function generateUniqueConnectionCode(db: ReturnType<typeof getDb>): string {
+  const existing = new Set((db.connection_codes || []).map((c) => c.code.toUpperCase()));
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const candidate = generateRandomConnectionCode();
+    if (!existing.has(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error("Unikal ulanish kodi yaratib bo'lmadi. Qayta urinib ko'ring.");
+}
+
+function isConnectionCodeExpired(record: ConnectionCodeRecord): boolean {
+  if (!record.expiresAt) return false;
+  const expMs = Date.parse(record.expiresAt);
+  return Number.isFinite(expMs) && expMs <= Date.now();
+}
+
+const redeemAttempts = new Map<string, { failures: number; windowStart: number; lockedUntil: number }>();
+const REDEEM_MAX_FAILURES = 8;
+const REDEEM_WINDOW_MS = 10 * 60 * 1000;
+const REDEEM_LOCKOUT_MS = 2 * 60 * 1000;
+
+function checkRedeemRateLimit(key: string): { allowed: boolean; retryAfterSeconds: number } {
+  const now = Date.now();
+  const entry = redeemAttempts.get(key);
+  if (!entry) return { allowed: true, retryAfterSeconds: 0 };
+  if (entry.lockedUntil > now) {
+    return { allowed: false, retryAfterSeconds: Math.ceil((entry.lockedUntil - now) / 1000) };
+  }
+  if (now - entry.windowStart > REDEEM_WINDOW_MS) {
+    redeemAttempts.delete(key);
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function recordRedeemFailure(key: string): void {
+  const now = Date.now();
+  let entry = redeemAttempts.get(key);
+  if (!entry || now - entry.windowStart > REDEEM_WINDOW_MS || (entry.lockedUntil > 0 && entry.lockedUntil <= now)) {
+    entry = { failures: 0, windowStart: now, lockedUntil: 0 };
+  }
+  entry.failures += 1;
+  if (entry.failures >= REDEEM_MAX_FAILURES) {
+    entry.lockedUntil = now + REDEEM_LOCKOUT_MS;
+  }
+  redeemAttempts.set(key, entry);
+}
+
+function recordRedeemSuccess(key: string): void {
+  redeemAttempts.delete(key);
 }
 
 function buildAccessCodeSummaries(
@@ -481,6 +539,8 @@ function buildSnapshot(user: SessionUser): DashboardSnapshot {
       activity_logs: db.activity_logs.slice(0, 150),
       alerts: computeAlertsForGroups(db, db.groups),
       access_codes: buildAccessCodeSummaries(db, 'admin'),
+      connection_codes: db.connection_codes,
+      connections: db.connections,
     };
   }
 
@@ -519,6 +579,8 @@ function buildSnapshot(user: SessionUser): DashboardSnapshot {
       activity_logs: [],
       alerts: computeAlertsForGroups(db, db.groups),
       access_codes: buildAccessCodeSummaries(db, 'super_teacher'),
+      connection_codes: db.connection_codes,
+      connections: db.connections,
     };
   }
 
@@ -528,7 +590,12 @@ function buildSnapshot(user: SessionUser): DashboardSnapshot {
     const canManageCourses = Boolean(teacherRecord?.permissions.canManageCourses);
     const myGroups = db.groups.filter((g) => g.teacherId === user.id);
     const myGroupIds = new Set(myGroups.map((g) => g.id));
-    const myStudentIds = new Set(myGroups.flatMap((g) => g.studentIds));
+    const myConnections = db.connections.filter((c) => c.teacherId === user.id);
+    const myConnectionCodes = db.connection_codes.filter((c) => c.teacherId === user.id);
+    const myStudentIds = new Set([
+      ...myGroups.flatMap((g) => g.studentIds),
+      ...myConnections.map((c) => c.studentId),
+    ]);
     const myStudents = db.students
       .filter((s) => myStudentIds.has(s.id))
       .map(getStudentPublic);
@@ -579,16 +646,22 @@ function buildSnapshot(user: SessionUser): DashboardSnapshot {
       ),
       activity_logs: [],
       alerts,
+      connection_codes: myConnectionCodes,
+      connections: myConnections,
     };
   }
 
-  // Student strictly sees only own records and assigned groups/courses
+  // Student strictly sees only own records and assigned groups/courses/direct teacher links
   const student = db.students.find((s) => s.id === user.id);
   const myGroups = db.groups.filter((g) => g.studentIds.includes(user.id));
   const myGroupIds = new Set(myGroups.map((g) => g.id));
   const myCourseIds = new Set(myGroups.map((g) => g.courseId));
-  const myTeacherIds = new Set(myGroups.map((g) => g.teacherId));
-  // Publicly strip phone from teachers? Teachers' name & specialty are visible to assigned students
+  const myConnections = db.connections.filter((c) => c.studentId === user.id);
+  const myTeacherIds = new Set([
+    ...myGroups.map((g) => g.teacherId),
+    ...myConnections.map((c) => c.teacherId),
+  ]);
+  // Teachers' name & specialty are visible to assigned/connected students
   const assignedTeachers: PublicTeacher[] = db.teachers
     .filter((t) => myTeacherIds.has(t.id))
     .map((t) => ({
@@ -624,6 +697,7 @@ function buildSnapshot(user: SessionUser): DashboardSnapshot {
     ),
     activity_logs: [],
     alerts: [],
+    connections: myConnections,
   };
 }
 
@@ -1482,6 +1556,17 @@ app.delete('/api/teachers/:id', requireAuth, requireRoles('admin', 'super_teache
     return;
   }
   const [removed] = db.teachers.splice(idx, 1);
+  const now = new Date().toISOString();
+  for (const code of db.connection_codes) {
+    if (code.teacherId === removed.id && code.status === 'active') {
+      code.status = 'revoked';
+      code.updatedAt = now;
+    }
+  }
+  const affectedStudentIds = db.connections
+    .filter((c) => c.teacherId === removed.id)
+    .map((c) => c.studentId);
+  db.connections = db.connections.filter((c) => c.teacherId !== removed.id);
   logActivity(db, {
     actorId: req.user!.id,
     actorName: req.user!.fullName,
@@ -1492,7 +1577,7 @@ app.delete('/api/teachers/:id', requireAuth, requireRoles('admin', 'super_teache
     details: `Ustoz o'chirildi: ${removed.fullName}`,
   });
   saveDb(db);
-  broadcastChange(['teachers', 'activity_logs'], []);
+  broadcastChange(['teachers', 'connection_codes', 'connections', 'activity_logs'], affectedStudentIds);
   res.json({ ok: true });
 });
 
@@ -1663,6 +1748,7 @@ app.delete('/api/students/:id', requireAuth, requireRoles('admin'), (req: AuthRe
     g.studentIds = g.studentIds.filter((id) => id !== removed.id);
   }
   db.parents = db.parents.filter((p) => p.studentId !== removed.id);
+  db.connections = db.connections.filter((c) => c.studentId !== removed.id);
   logActivity(db, {
     actorId: req.user!.id,
     actorName: req.user!.fullName,
@@ -1673,7 +1759,7 @@ app.delete('/api/students/:id', requireAuth, requireRoles('admin'), (req: AuthRe
     details: `O'quvchi o'chirildi: ${removed.fullName}`,
   });
   saveDb(db);
-  broadcastChange(['students', 'groups', 'parents', 'activity_logs'], []);
+  broadcastChange(['students', 'groups', 'parents', 'connections', 'activity_logs'], []);
   res.json({ ok: true });
 });
 
@@ -2040,10 +2126,443 @@ app.delete('/api/groups/:id', requireAuth, requireRoles('admin'), (req: AuthRequ
   for (const s of db.students) {
     s.groupIds = s.groupIds.filter((gid) => gid !== removed.id);
   }
+  for (const code of db.connection_codes) {
+    if (code.groupId === removed.id) {
+      delete code.groupId;
+    }
+  }
+  for (const conn of db.connections) {
+    if (conn.groupId === removed.id) {
+      delete conn.groupId;
+    }
+  }
   saveDb(db);
-  broadcastChange(['groups', 'students', 'activity_logs']);
+  broadcastChange(['groups', 'students', 'connection_codes', 'connections', 'activity_logs']);
   res.json({ ok: true });
 });
+
+// ==================== STUDENT-TEACHER CONNECTION CODES ====================
+
+app.get(
+  '/api/connection-codes',
+  requireAuth,
+  requireRoles('admin', 'super_teacher', 'teacher'),
+  (req: AuthRequest, res) => {
+    const db = getDb();
+    const isTeacherOnly = req.user!.role === 'teacher';
+    const codes = isTeacherOnly
+      ? db.connection_codes.filter((c) => c.teacherId === req.user!.id)
+      : db.connection_codes;
+    const connections = isTeacherOnly
+      ? db.connections.filter((c) => c.teacherId === req.user!.id)
+      : db.connections;
+    res.json({
+      connectionCodes: codes.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      connections: connections.slice().sort((a, b) => b.connectedAt.localeCompare(a.connectedAt)),
+    });
+  },
+);
+
+app.post(
+  '/api/connection-codes',
+  requireAuth,
+  requireRoles('admin', 'super_teacher', 'teacher'),
+  (req: AuthRequest, res) => {
+    try {
+      const db = getDb();
+      const role = req.user!.role;
+      const requestedTeacherId = cleanStr(req.body?.teacherId, 80);
+      const teacherId = role === 'teacher' ? req.user!.id : requestedTeacherId;
+
+      if (!teacherId) {
+        res.status(400).json({
+          error: "Ulanish kodi yaratish uchun ustozni tanlang.",
+        });
+        return;
+      }
+
+      if (role === 'teacher' && requestedTeacherId && requestedTeacherId !== req.user!.id) {
+        res.status(403).json({
+          error: "Siz faqat o'zingiz uchun ulanish kodi yarata olasiz.",
+        });
+        return;
+      }
+
+      const teacher = db.teachers.find((t) => t.id === teacherId);
+      if (!teacher) {
+        res.status(404).json({
+          error: "Tanlangan ustoz bazada topilmadi. Sahifani yangilab qayta urinib ko'ring.",
+        });
+        return;
+      }
+      if (teacher.status === 'suspended') {
+        res.status(400).json({
+          error: "Bloklangan ustoz hisobi uchun ulanish kodi yaratib bo'lmaydi.",
+        });
+        return;
+      }
+
+      const rawGroupId = cleanStr(req.body?.groupId, 80);
+      let validatedGroupId: string | undefined;
+      if (rawGroupId) {
+        const group = db.groups.find((g) => g.id === rawGroupId);
+        if (!group) {
+          res.status(404).json({ error: 'Tanlangan guruh topilmadi.' });
+          return;
+        }
+        if (group.teacherId !== teacher.id) {
+          res.status(400).json({
+            error: "Tanlangan guruh ushbu ustozga biriktirilmagan. To'g'ri guruhni tanlang.",
+          });
+          return;
+        }
+        if (group.status !== 'active') {
+          res.status(400).json({
+            error: "Arxivlangan guruh uchun ulanish kodi yaratib bo'lmaydi.",
+          });
+          return;
+        }
+        validatedGroupId = group.id;
+      }
+
+      const usageType: ConnectionCodeUsageType =
+        req.body?.usageType === 'multi' ? 'multi' : 'single';
+      let maxUses = 1;
+      if (usageType === 'multi') {
+        const rawMax = Number(req.body?.maxUses);
+        if (!Number.isFinite(rawMax) || !Number.isInteger(rawMax) || rawMax < 2 || rawMax > 500) {
+          res.status(400).json({
+            error: "Ko'p martalik kod uchun foydalanish soni 2 dan 500 gacha butun son bo'lishi kerak.",
+          });
+          return;
+        }
+        maxUses = rawMax;
+      }
+
+      let expiresAt: string | undefined;
+      if (
+        req.body?.expiresInDays !== undefined &&
+        req.body?.expiresInDays !== null &&
+        req.body?.expiresInDays !== ''
+      ) {
+        const days = Number(req.body.expiresInDays);
+        if (!Number.isFinite(days) || days < 1 || days > 365) {
+          res.status(400).json({
+            error: "Amal qilish muddati 1 dan 365 kungacha bo'lishi kerak.",
+          });
+          return;
+        }
+        expiresAt = new Date(Date.now() + Math.floor(days) * 24 * 60 * 60 * 1000).toISOString();
+      }
+
+      const note = cleanStr(req.body?.note, 160);
+      const code = generateUniqueConnectionCode(db);
+      const now = new Date().toISOString();
+
+      const record: ConnectionCodeRecord = {
+        id: generateId('cc'),
+        code,
+        teacherId: teacher.id,
+        ...(validatedGroupId ? { groupId: validatedGroupId } : {}),
+        note,
+        usageType,
+        maxUses,
+        usedCount: 0,
+        usedByStudentIds: [],
+        ...(expiresAt ? { expiresAt } : {}),
+        status: 'active',
+        createdById: req.user!.id,
+        createdByRole: req.user!.role,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      db.connection_codes.unshift(record);
+      logActivity(db, {
+        actorId: req.user!.id,
+        actorName: req.user!.fullName,
+        actorRole: req.user!.role,
+        action: 'CONNECTION_CODE_CREATE',
+        targetType: 'connection_code',
+        targetId: record.id,
+        details: `${teacher.fullName} uchun ulanish kodi yaratildi (${record.code}${
+          validatedGroupId ? ', guruh biriktirilgan' : ''
+        }).`,
+      });
+      saveDb(db);
+      broadcastChange(['connection_codes', 'activity_logs'], [teacher.id]);
+      res.status(201).json({ connectionCode: record });
+    } catch (err) {
+      res.status(500).json({
+        error:
+          (err as Error).message ||
+          "Ulanish kodini yaratishda server xatoligi yuz berdi. Qayta urinib ko'ring.",
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/connection-codes/:id/revoke',
+  requireAuth,
+  requireRoles('admin', 'super_teacher', 'teacher'),
+  (req: AuthRequest, res) => {
+    const db = getDb();
+    const record = db.connection_codes.find((c) => c.id === req.params.id);
+    if (!record) {
+      res.status(404).json({ error: 'Ulanish kodi topilmadi.' });
+      return;
+    }
+    if (req.user!.role === 'teacher' && record.teacherId !== req.user!.id) {
+      res.status(403).json({
+        error: "Siz faqat o'zingizning ulanish kodlaringizni bekor qila olasiz.",
+      });
+      return;
+    }
+    if (record.status === 'revoked') {
+      res.status(400).json({ error: 'Bu ulanish kodi allaqachon bekor qilingan.' });
+      return;
+    }
+
+    record.status = 'revoked';
+    record.updatedAt = new Date().toISOString();
+    logActivity(db, {
+      actorId: req.user!.id,
+      actorName: req.user!.fullName,
+      actorRole: req.user!.role,
+      action: 'CONNECTION_CODE_REVOKE',
+      targetType: 'connection_code',
+      targetId: record.id,
+      details: `Ulanish kodi bekor qilindi: ${record.code}`,
+    });
+    saveDb(db);
+    broadcastChange(['connection_codes', 'activity_logs'], [record.teacherId]);
+    res.json({ connectionCode: record });
+  },
+);
+
+app.post('/api/connections/redeem', requireAuth, requireRoles('student'), (req: AuthRequest, res) => {
+  const clientKey = `${req.user!.id}:${getClientIp(req)}`;
+  const rate = checkRedeemRateLimit(clientKey);
+  if (!rate.allowed) {
+    res.status(429).json({
+      error: `Juda ko'p noto'g'ri urinish. Iltimos, ${rate.retryAfterSeconds} soniyadan keyin qayta urinib ko'ring.`,
+    });
+    return;
+  }
+
+  const rawCode = typeof req.body?.code === 'string' ? req.body.code : '';
+  const code = normalizeConnectionCode(rawCode);
+  if (!code) {
+    res.status(400).json({ error: 'Ulanish kodini kiriting.' });
+    return;
+  }
+  if (!isValidConnectionCode(code)) {
+    recordRedeemFailure(clientKey);
+    res.status(400).json({
+      error: "Ulanish kodi noto'g'ri formatda. Kod 6 ta harf va raqamdan iborat bo'lishi kerak (masalan: K7M4P9).",
+    });
+    return;
+  }
+
+  const db = getDb();
+  const student = db.students.find((s) => s.id === req.user!.id);
+  if (!student) {
+    res.status(404).json({ error: "O'quvchi hisobi topilmadi." });
+    return;
+  }
+
+  const record = db.connection_codes.find((c) => c.code.toUpperCase() === code);
+  if (!record) {
+    recordRedeemFailure(clientKey);
+    res.status(404).json({
+      error: "Ulanish kodi topilmadi. Kodni tekshirib, qaytadan kiriting.",
+    });
+    return;
+  }
+
+  if (record.status === 'revoked') {
+    recordRedeemFailure(clientKey);
+    res.status(400).json({
+      error: "Bu ulanish kodi ustoz yoki administrator tomonidan bekor qilingan.",
+    });
+    return;
+  }
+
+  if (isConnectionCodeExpired(record)) {
+    recordRedeemFailure(clientKey);
+    res.status(400).json({
+      error: "Bu ulanish kodining amal qilish muddati tugagan. Ustozingizdan yangi kod so'rang.",
+    });
+    return;
+  }
+
+  if (record.status === 'used' || record.usedCount >= record.maxUses) {
+    recordRedeemFailure(clientKey);
+    res.status(400).json({
+      error: "Bu ulanish kodi allaqachon ishlatilgan yoki foydalanish limiti tugagan.",
+    });
+    return;
+  }
+
+  const teacher = db.teachers.find((t) => t.id === record.teacherId);
+  if (!teacher || teacher.status === 'suspended') {
+    res.status(400).json({
+      error: "Ushbu kodga biriktirilgan ustoz hozir faol emas. Administratorga murojaat qiling.",
+    });
+    return;
+  }
+
+  const attachedGroup = record.groupId
+    ? db.groups.find((g) => g.id === record.groupId && g.teacherId === teacher.id)
+    : undefined;
+
+  const alreadyConnectedSameScope = db.connections.some(
+    (c) =>
+      c.studentId === student.id &&
+      c.teacherId === teacher.id &&
+      (attachedGroup ? c.groupId === attachedGroup.id : true),
+  );
+  const alreadyInAttachedGroup = attachedGroup
+    ? attachedGroup.studentIds.includes(student.id)
+    : false;
+
+  if (alreadyConnectedSameScope && (!attachedGroup || alreadyInAttachedGroup)) {
+    res.status(409).json({
+      error: attachedGroup
+        ? `Siz allaqachon ${teacher.fullName} ustozning "${attachedGroup.name}" guruhiga ulangansiz.`
+        : `Siz allaqachon ${teacher.fullName} ustozga ulangansiz.`,
+    });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const connection: TeacherStudentConnectionRecord = {
+    id: generateId('con'),
+    teacherId: teacher.id,
+    studentId: student.id,
+    ...(attachedGroup ? { groupId: attachedGroup.id } : {}),
+    codeId: record.id,
+    code: record.code,
+    connectedAt: now,
+  };
+  db.connections.unshift(connection);
+
+  if (attachedGroup) {
+    if (!attachedGroup.studentIds.includes(student.id)) {
+      attachedGroup.studentIds.push(student.id);
+      attachedGroup.updatedAt = now;
+    }
+    if (!student.groupIds.includes(attachedGroup.id)) {
+      student.groupIds.push(attachedGroup.id);
+      student.updatedAt = now;
+    }
+  }
+
+  record.usedCount += 1;
+  if (!record.usedByStudentIds.includes(student.id)) {
+    record.usedByStudentIds.push(student.id);
+  }
+  if (record.usageType === 'single' || record.usedCount >= record.maxUses) {
+    record.status = 'used';
+  }
+  record.updatedAt = now;
+
+  addNotification(db, {
+    recipientRole: 'teacher',
+    recipientId: teacher.id,
+    groupId: attachedGroup?.id,
+    senderId: student.id,
+    senderName: student.fullName,
+    type: 'system',
+    title: "Yangi o'quvchi ulandi",
+    message: attachedGroup
+      ? `${student.fullName} (${student.studentCode}) "${record.code}" kodi orqali sizga va "${attachedGroup.name}" guruhiga ulandi.`
+      : `${student.fullName} (${student.studentCode}) "${record.code}" kodi orqali sizga ulandi.`,
+  });
+  addNotification(db, {
+    recipientRole: 'student',
+    recipientId: student.id,
+    groupId: attachedGroup?.id,
+    senderId: teacher.id,
+    senderName: teacher.fullName,
+    type: 'system',
+    title: 'Ustozga muvaffaqiyatli ulandingiz',
+    message: attachedGroup
+      ? `Siz ustoz ${teacher.fullName}ga va "${attachedGroup.name}" guruhiga muvaffaqiyatli ulandingiz.`
+      : `Siz ustoz ${teacher.fullName}ga muvaffaqiyatli ulandingiz.`,
+  });
+  logActivity(db, {
+    actorId: student.id,
+    actorName: student.fullName,
+    actorRole: 'student',
+    action: 'CONNECTION_REDEEM',
+    targetType: 'connection',
+    targetId: connection.id,
+    details: `${student.fullName} → ${teacher.fullName} (${record.code}${
+      attachedGroup ? `, guruh: ${attachedGroup.name}` : ''
+    })`,
+  });
+
+  saveDb(db);
+  recordRedeemSuccess(clientKey);
+  broadcastChange(
+    ['connection_codes', 'connections', 'students', 'groups', 'notifications', 'activity_logs'],
+    [teacher.id, student.id],
+  );
+
+  res.status(201).json({
+    ok: true,
+    connection,
+    teacher: {
+      ...getTeacherPublic(teacher),
+      permissions: {
+        canViewParents: false,
+        canManageCourses: false,
+        canManageSchedules: false,
+        canManagePayments: false,
+      },
+    },
+    group: attachedGroup || null,
+  });
+});
+
+app.delete(
+  '/api/connections/:id',
+  requireAuth,
+  requireRoles('admin', 'super_teacher', 'teacher'),
+  (req: AuthRequest, res) => {
+    const db = getDb();
+    const idx = db.connections.findIndex((c) => c.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: "Ulanish yozuvi topilmadi." });
+      return;
+    }
+    const existing = db.connections[idx];
+    if (req.user!.role === 'teacher' && existing.teacherId !== req.user!.id) {
+      res.status(403).json({
+        error: "Siz faqat o'zingizga ulangan o'quvchilarni uzishingiz mumkin.",
+      });
+      return;
+    }
+    db.connections.splice(idx, 1);
+    logActivity(db, {
+      actorId: req.user!.id,
+      actorName: req.user!.fullName,
+      actorRole: req.user!.role,
+      action: 'CONNECTION_REMOVE',
+      targetType: 'connection',
+      targetId: existing.id,
+      details: `Ustoz-o'quvchi ulanishi uzildi (${existing.code}).`,
+    });
+    saveDb(db);
+    broadcastChange(
+      ['connections', 'students', 'activity_logs'],
+      [existing.teacherId, existing.studentId],
+    );
+    res.json({ ok: true });
+  },
+);
 
 // ==================== SCHEDULES ====================
 
